@@ -30,6 +30,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "common/llm/defaults.h"
@@ -187,8 +188,9 @@ bool ProcessAndSaveProviderModels(const QByteArray& payload, const std::string& 
 
 QStringList NonEmptyLines(const QString& text) {
   QStringList lines;
-  for (const QString& line : text.split('\n')) {
-    const QString trimmed = line.trimmed();
+  const std::string utf8 = text.toStdString();
+  for (const std::string_view raw_line : vinput::str::SplitLines(utf8)) {
+    const QString trimmed = QString::fromStdString(std::string(raw_line)).trimmed();
     if (!trimmed.isEmpty()) {
       lines.push_back(trimmed);
     }

@@ -9,6 +9,10 @@
 #include <QStringList>
 #include <QTranslator>
 #include <QtGlobal>
+#include <string>
+#include <string_view>
+
+#include "common/utils/string_utils.h"
 
 #include "mainwindow.h"
 
@@ -20,9 +24,10 @@ QStringList TranslationSearchPaths() {
   QStringList paths;
   const QByteArray xdg = qgetenv("XDG_DATA_DIRS");
   if (!xdg.isEmpty()) {
-    for (const auto& p : QString::fromUtf8(xdg).split(":")) {
-      if (!p.isEmpty()) {
-        paths.push_back(p);
+    const std::string xdg_str = xdg.toStdString();
+    for (const std::string_view part : vinput::str::Split(xdg_str, ':')) {
+      if (!part.empty()) {
+        paths.push_back(QString::fromStdString(std::string(part)));
       }
     }
   }
