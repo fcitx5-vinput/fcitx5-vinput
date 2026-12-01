@@ -1,14 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
 
-vinput_find_qt(
-  VINPUT_QT_VERSION_MAJOR
-  COMPONENTS Core Gui Widgets Network
-  REQUIRED
-)
-set(VINPUT_GUI_QT_MAJOR
-    "${VINPUT_QT_VERSION_MAJOR}"
-    PARENT_SCOPE
-)
 message(STATUS "Building GUI with Qt ${VINPUT_QT_VERSION_MAJOR}")
 
 find_package(Qt${VINPUT_QT_VERSION_MAJOR}LinguistTools QUIET)
