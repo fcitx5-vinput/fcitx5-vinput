@@ -47,6 +47,26 @@
 
 namespace {
 
+// fcitx::Key::digitSelection() was added in Fcitx5 5.0.20 (Ubuntu 22.04 ships 5.0.14).
+int DigitSelection(const fcitx::Key& key) {
+#if VINPUT_FCITX5_CORE_HAVE_DIGIT_SELECTION
+  return key.digitSelection();
+#else
+  if (key.states() & fcitx::KeyStates({fcitx::KeyState::Ctrl_Alt_Shift, fcitx::KeyState::Super,
+                                       fcitx::KeyState::Mod3})) {
+    return -1;
+  }
+  const auto sym = key.sym();
+  int digit = -1;
+  if (sym >= FcitxKey_0 && sym <= FcitxKey_9) {
+    digit = sym - FcitxKey_0;
+  } else if (sym >= FcitxKey_KP_0 && sym <= FcitxKey_KP_9) {
+    digit = sym - FcitxKey_KP_0;
+  }
+  return digit >= 0 ? (digit + 9) % 10 : -1;
+#endif
+}
+
 struct ParsedPaletteQuery {
   const PaletteCommand* command = nullptr;
   std::string terms;
@@ -247,7 +267,7 @@ bool IsPrintableMenuInput(const fcitx::Key& key) {
     return false;
   }
 
-  if (key.digitSelection() >= 0) {
+  if (DigitSelection(key) >= 0) {
     return false;
   }
 
@@ -360,7 +380,7 @@ bool IsPaletteItemVisible(const PaletteItem& item, const ParsedPaletteQuery& par
 }
 
 bool IsHandledPaletteMenuKey(const fcitx::Key& key, bool printable) {
-  return IsPagePrevKey(key) || IsPageNextKey(key) || key.digitSelection() >= 0 ||
+  return IsPagePrevKey(key) || IsPageNextKey(key) || DigitSelection(key) >= 0 ||
          IsBackspaceKey(key) || IsUpKey(key) || IsDownKey(key) || IsEnterKey(key) ||
          IsEscapeKey(key) || IsPureModifierKey(key) || printable;
 }
@@ -402,7 +422,7 @@ bool HandleIndexedCandidateAction(const fcitx::Key& key, fcitx::CandidateList* l
   if (list == nullptr) {
     return false;
   }
-  const int digit = key.digitSelection();
+  const int digit = DigitSelection(key);
   if (digit >= 0 && digit < list->size()) {
     list->candidate(digit).select(ic);
     return true;
@@ -439,7 +459,7 @@ bool HandlePaletteCandidateAction(const fcitx::Key& key, fcitx::CandidateList* l
 
 bool IsHandledResultMenuKey(const fcitx::Key& key, const std::vector<fcitx::Key>& prev_keys,
                             const std::vector<fcitx::Key>& next_keys) {
-  return key.digitSelection() >= 0 || key.checkKeyList(prev_keys) || key.checkKeyList(next_keys) ||
+  return DigitSelection(key) >= 0 || key.checkKeyList(prev_keys) || key.checkKeyList(next_keys) ||
          key.check(FcitxKey_Up) || key.check(FcitxKey_Down) || key.check(FcitxKey_Return) ||
          key.check(FcitxKey_KP_Enter) || key.check(FcitxKey_Escape);
 }
