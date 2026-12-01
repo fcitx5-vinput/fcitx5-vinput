@@ -39,7 +39,7 @@ on:
           - lite
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && format('{0}-{1}-{2}', inputs.target, inputs.arch, inputs.mode) || 'release' }}
@@ -62,6 +62,8 @@ jobs:
       deb_matrix: ${{ steps.matrix.outputs.deb_matrix }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - id: matrix
         shell: python3 {0}
@@ -183,6 +185,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: ./scripts/ci-install-build-deps.sh ubuntu24.04
@@ -263,6 +267,8 @@ jobs:
       image: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: ./scripts/ci-install-build-deps.sh ${{ matrix.distro }}
@@ -378,6 +384,8 @@ jobs:
       image: fedora:43
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: |
@@ -446,6 +454,8 @@ jobs:
           zypper --non-interactive install --no-recommends gzip tar
 
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: ./scripts/ci-install-build-deps.sh opensuse-leap
@@ -507,6 +517,8 @@ jobs:
       image: archlinux:base-devel
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: ./scripts/ci-install-build-deps.sh archlinux
@@ -568,6 +580,8 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Render pinned Flatpak manifests
         shell: bash
         run: |
@@ -617,6 +631,8 @@ jobs:
           cache-key: flatpak-builder-lite-${{ github.sha }}
 
   publish-release:
+    permissions:
+      contents: write
     if: >-
       startsWith(github.ref, 'refs/tags/v') &&
       (github.event_name != 'workflow_dispatch' ||
@@ -640,6 +656,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Generate changelog
         uses: orhun/git-cliff-action@v4
