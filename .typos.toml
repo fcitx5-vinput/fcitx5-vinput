@@ -11,3 +11,6 @@ extend-exclude = [
 nam = "nam"
 datas = "datas"
 licker = "licker"
+
+[type.sh.extend-words]
+fpr = "fpr"

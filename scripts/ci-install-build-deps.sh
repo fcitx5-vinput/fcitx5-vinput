@@ -101,7 +101,7 @@ install_llvm18_debian11() {
     # Extract the sole primary public key's fingerprint from GnuPG --with-colons output.
     actual_fingerprint="$(
       gpg --batch --homedir "${gnupg_home}" --show-keys --with-colons "${key_file}" |
-        awk -F: '$1 == "pub" { pubs++ } $1 == ("fp" "r") && pubs == 1 && !seen { value = $10; seen = 1 } END { if (pubs == 1) print value }'
+        awk -F: '$1 == "pub" { pubs++ } $1 == "fpr" && pubs == 1 && !seen { value = $10; seen = 1 } END { if (pubs == 1) print value }'
     )"
     if [[ "${actual_fingerprint}" != "${expected_fingerprint}" ]]; then
       echo "Unexpected apt.llvm.org GPG key fingerprint: '${actual_fingerprint}' (expected '${expected_fingerprint}')" >&2
@@ -116,7 +116,7 @@ install_llvm18_debian11() {
   echo "deb [signed-by=${keyring}] https://apt.llvm.org/bullseye/ llvm-toolchain-bullseye-18 main" |
     "${sudo_cmd[@]}" tee /etc/apt/sources.list.d/llvm-18.list >/dev/null
   "${sudo_cmd[@]}" apt-get update
-  "${sudo_cmd[@]}" apt-get install -y --no-install-recommends \
+  "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     clang-18 \
     lld-18 \
     llvm-18
