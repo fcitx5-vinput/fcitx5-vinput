@@ -70,18 +70,21 @@ function (vinput_find_qt OUT_MAJOR_VAR)
     endif ()
   endif ()
 
-  if (found_major
-      AND DEFINED Qt${found_major}Core_VERSION_MAJOR
-      AND DEFINED Qt${found_major}Core_VERSION_MINOR
-  )
-    set_property(
-      DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      PROPERTY Qt${found_major}Core_VERSION_MAJOR "${Qt${found_major}Core_VERSION_MAJOR}"
+  if (found_major)
+    set(QT_DEFAULT_MAJOR_VERSION
+        "${found_major}"
+        PARENT_SCOPE
     )
-    set_property(
-      DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      PROPERTY Qt${found_major}Core_VERSION_MINOR "${Qt${found_major}Core_VERSION_MINOR}"
-    )
+    if (DEFINED Qt${found_major}Core_VERSION_MAJOR AND DEFINED Qt${found_major}Core_VERSION_MINOR)
+      set_property(
+        DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        PROPERTY Qt${found_major}Core_VERSION_MAJOR "${Qt${found_major}Core_VERSION_MAJOR}"
+      )
+      set_property(
+        DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        PROPERTY Qt${found_major}Core_VERSION_MINOR "${Qt${found_major}Core_VERSION_MINOR}"
+      )
+    endif ()
   endif ()
 
   if (NOT found_major AND ARG_REQUIRED)

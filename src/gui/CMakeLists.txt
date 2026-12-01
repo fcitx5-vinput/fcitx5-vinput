@@ -63,7 +63,7 @@ set(VINPUT_GUI_TS ${CMAKE_SOURCE_DIR}/translations/zh_CN.ts)
 
 if (QT_LINGUIST_FOUND)
   if (VINPUT_QT_VERSION_MAJOR EQUAL 6)
-    qt_add_translation(VINPUT_GUI_QM ${VINPUT_GUI_TS})
+    qt6_add_translation(VINPUT_GUI_QM ${VINPUT_GUI_TS})
   else ()
     qt5_add_translation(VINPUT_GUI_QM ${VINPUT_GUI_TS})
   endif ()
