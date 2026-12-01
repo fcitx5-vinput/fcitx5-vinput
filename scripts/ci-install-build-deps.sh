@@ -86,6 +86,42 @@ install_qt_zypper() {
     qt6-tools-devel
 }
 
+install_llvm18_debian11() {
+  local expected_fingerprint="6084F3CF814B57C1CF12EFD515CF4D18AF4F7421"
+  local keyring="/usr/share/keyrings/llvm-archive-keyring.gpg"
+  (
+    tmp_dir="$(mktemp -d)"
+    trap 'rm -rf "${tmp_dir}"' EXIT
+    gnupg_home="${tmp_dir}/gnupg"
+    key_file="${tmp_dir}/llvm-snapshot.gpg.key"
+    keyring_tmp="${tmp_dir}/llvm-archive-keyring.gpg"
+    mkdir -m 0700 "${gnupg_home}"
+
+    curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o "${key_file}"
+    # Extract the sole primary public key's fingerprint from GnuPG --with-colons output.
+    actual_fingerprint="$(
+      gpg --batch --homedir "${gnupg_home}" --show-keys --with-colons "${key_file}" |
+        awk -F: '$1 == "pub" { pubs++ } $1 == ("fp" "r") && pubs == 1 && !seen { value = $10; seen = 1 } END { if (pubs == 1) print value }'
+    )"
+    if [[ "${actual_fingerprint}" != "${expected_fingerprint}" ]]; then
+      echo "Unexpected apt.llvm.org GPG key fingerprint: '${actual_fingerprint}' (expected '${expected_fingerprint}')" >&2
+      exit 1
+    fi
+
+    gpg --batch --homedir "${gnupg_home}" --dearmor --yes -o "${keyring_tmp}" "${key_file}"
+    "${sudo_cmd[@]}" install -d -m 0755 /usr/share/keyrings
+    "${sudo_cmd[@]}" install -m 0644 "${keyring_tmp}" "${keyring}"
+  )
+
+  echo "deb [signed-by=${keyring}] https://apt.llvm.org/bullseye/ llvm-toolchain-bullseye-18 main" |
+    "${sudo_cmd[@]}" tee /etc/apt/sources.list.d/llvm-18.list >/dev/null
+  "${sudo_cmd[@]}" apt-get update
+  "${sudo_cmd[@]}" apt-get install -y --no-install-recommends \
+    clang-18 \
+    lld-18 \
+    llvm-18
+}
+
 apt_opts=(
   -o "Dir::Cache::Archives=${vinput_apt_archives}"
   -o APT::Keep-Downloaded-Packages=true
@@ -260,10 +296,7 @@ debian11)
     patch \
     python3 \
     zstd \
-    lsb-release \
-    wget \
     gnupg \
-    software-properties-common \
     libstdc++-10-dev \
     libblas-dev \
     liblapack-dev \
@@ -277,11 +310,7 @@ debian11)
     libfcitx5utils-dev \
     fcitx5-modules-dev \
     "${qt5_apt_packages[@]}"
-  llvm_script="$(mktemp)"
-  wget -qO "${llvm_script}" https://apt.llvm.org/llvm.sh
-  chmod +x "${llvm_script}"
-  "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive "${llvm_script}" 18
-  rm -f "${llvm_script}"
+  install_llvm18_debian11
   "${sudo_cmd[@]}" update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100 \
     --slave /usr/bin/clang++ clang++ /usr/bin/clang++-18
   "${sudo_cmd[@]}" update-alternatives --install /usr/bin/ld.lld ld.lld /usr/bin/ld.lld-18 100
