@@ -66,6 +66,7 @@ target_link_libraries(
          fast_float::fast_float
          tl::expected
          readerwriterqueue::readerwriterqueue
+         Threads::Threads
 )
 
 target_link_libraries(
