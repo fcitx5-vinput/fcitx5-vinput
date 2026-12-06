@@ -5,8 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
-#include <fcitx-config/iniparser.h>
-#include <fcitx-config/rawconfig.h>
 #include <filesystem>
 #include <glaze/core/opts.hpp>
 #include <glaze/core/read.hpp>
@@ -60,13 +58,10 @@ enum class ActionType : std::uint8_t {
   Ensure,
   ReplaceIfDefault,
   ArrayReplaceSubstring,
-  IniReplaceKey,
-  IniRemoveKey,
 };
 
 struct MigrationRule {
   std::string_view version;
-  std::string_view target_file;
   ActionType action;
   std::string_view path;
   std::string_view new_key;
@@ -74,79 +69,37 @@ struct MigrationRule {
   glz::json_t expected_value;
   glz::json_t to_value;
 
-  MigrationRule(std::string_view v, std::string_view tf, ActionType act, std::string_view p,
-                std::string_view nk = {}, glz::json_t def = {}, glz::json_t exp = {},
-                glz::json_t to = {})
-      : version(v), target_file(tf), action(act), path(p), new_key(nk),
-        default_value(std::move(def)), expected_value(std::move(exp)), to_value(std::move(to)) {}
+  MigrationRule(std::string_view v, ActionType act, std::string_view p, std::string_view nk = {},
+                glz::json_t def = {}, glz::json_t exp = {}, glz::json_t to = {})
+      : version(v), action(act), path(p), new_key(nk), default_value(std::move(def)),
+        expected_value(std::move(exp)), to_value(std::move(to)) {}
 };
 
 const std::vector<MigrationRule>& GetRules() {
   static const std::vector<MigrationRule> kRules = {
       // v2.3.15: Normalize candidate_count to count and adaptors to adapters
-      {"2.3.15", "config.json", ActionType::Rename, "scenes.*.*.candidate_count", "count"},
-      {"2.3.15", "config.json", ActionType::Rename, "llm.adaptors", "adapters"},
-      {"2.3.15", "vinput.conf", ActionType::IniReplaceKey, "SceneMenuKey", "MenuKey"},
-      {"2.3.15", "vinput.conf", ActionType::IniRemoveKey, "AsrMenuKey"},
+      {"2.3.15", ActionType::Rename, "scenes.*.*.candidate_count", "count"},
+      {"2.3.15", ActionType::Rename, "llm.adaptors", "adapters"},
 
       // v2.3.25: Decouple show_raw into raw_cand and raw_prev
-      {"2.3.25", "config.json", ActionType::Rename, "scenes.*.*.show_raw", "raw_cand"},
-      {"2.3.25", "config.json", ActionType::Ensure, "scenes.*.*.raw_prev", {}, true},
+      {"2.3.25", ActionType::Rename, "scenes.*.*.show_raw", "raw_cand"},
+      {"2.3.25", ActionType::Ensure, "scenes.*.*.raw_prev", {}, true},
 
       // v2.3.27: Remove obsolete global.default_language
-      {"2.3.27", "config.json", ActionType::Remove, "global.default_language"},
-
-      // v2.4.0: Remove obsolete HoldActivationDelay from addon conf
-      {"2.4.0", "vinput.conf", ActionType::IniRemoveKey, "HoldActivationDelay"},
+      {"2.3.27", ActionType::Remove, "global.default_language"},
 
       // v2.4.0: Upgrade legacy VAD acoustic defaults
-      {"2.4.0",
-       "config.json",
-       ActionType::ReplaceIfDefault,
-       "asr.vad.threshold",
-       {},
-       {},
-       0.45,
-       0.35},
-      {"2.4.0",
-       "config.json",
-       ActionType::ReplaceIfDefault,
-       "asr.vad.min_speech_duration",
-       {},
-       {},
-       0.15,
-       0.10},
-      {"2.4.0",
-       "config.json",
-       ActionType::ReplaceIfDefault,
-       "asr.vad.min_silence_duration",
-       {},
-       {},
-       0.5,
-       1.2},
-      {"2.4.0",
-       "config.json",
-       ActionType::ReplaceIfDefault,
-       "asr.vad.speech_pad_ms",
-       {},
-       {},
-       30,
-       500},
-      {"2.4.0",
-       "config.json",
-       ActionType::ReplaceIfDefault,
-       "asr.vad.speech_pad_ms",
-       {},
-       {},
-       300,
-       500},
+      {"2.4.0", ActionType::ReplaceIfDefault, "asr.vad.threshold", {}, {}, 0.45, 0.35},
+      {"2.4.0", ActionType::ReplaceIfDefault, "asr.vad.min_speech_duration", {}, {}, 0.15, 0.10},
+      {"2.4.0", ActionType::ReplaceIfDefault, "asr.vad.min_silence_duration", {}, {}, 0.5, 1.2},
+      {"2.4.0", ActionType::ReplaceIfDefault, "asr.vad.speech_pad_ms", {}, {}, 30, 500},
+      {"2.4.0", ActionType::ReplaceIfDefault, "asr.vad.speech_pad_ms", {}, {}, 300, 500},
 
       // v2.4.0: Remove obsolete auto_start from llm.adapters
-      {"2.4.0", "config.json", ActionType::Remove, "llm.adapters.*.auto_start"},
+      {"2.4.0", ActionType::Remove, "llm.adapters.*.auto_start"},
 
       // v2.5.0: Migrate registry.base_urls from xifan2333/vinput-registry to fcitx5-vinput org
       {"2.5.0",
-       "config.json",
        ActionType::ArrayReplaceSubstring,
        "registry.base_urls",
        {},
@@ -377,9 +330,6 @@ bool ApplyActionToTarget(glz::json_t& parent, const std::string& key, std::strin
   case ActionType::ArrayReplaceSubstring:
     return ApplyArrayReplaceSubstringAction(parent, key, desc_prefix, rule.expected_value,
                                             rule.to_value, changes);
-  case ActionType::IniReplaceKey:
-  case ActionType::IniRemoveKey:
-    return false;
   }
   return false;
 }
@@ -469,137 +419,11 @@ bool WalkAndApply(glz::json_t& node, std::span<const std::string_view> segments,
   return WalkObjectProperty(node, seg, sub_segments, desc, rule, changes);
 }
 
-bool HasOutdatedIniKeys(const fcitx::RawConfig& conf) {
-  static constexpr std::string_view kOutdatedKeys[] = {
-      "SceneMenuKey",
-      "AsrMenuKey",
-      "HoldActivationDelay",
-  };
-  bool found = false;
-  conf.visitSubItems(
-      [&](const fcitx::RawConfig& node, const std::string& /*path*/) {
-        for (const auto key : kOutdatedKeys) {
-          if (node.name() == key) {
-            found = true;
-            return false;
-          }
-        }
-        return true;
-      },
-      "", true);
-  return found;
-}
-
-std::vector<std::string> CollectMatchingIniPaths(const fcitx::RawConfig& root,
-                                                 std::string_view target_path) {
-  std::vector<std::string> matching_paths;
-  const bool has_slash = (target_path.find('/') != std::string_view::npos);
-  root.visitSubItems(
-      [&](const fcitx::RawConfig& node, const std::string& path) {
-        if (has_slash) {
-          if (path == target_path) {
-            matching_paths.push_back(path);
-          }
-        } else if (node.name() == target_path) {
-          matching_paths.push_back(path);
-        }
-        return true;
-      },
-      "", true);
-  return matching_paths;
-}
-
-std::pair<fcitx::RawConfig*, std::string> ResolveIniParentAndKey(fcitx::RawConfig& root,
-                                                                 std::string_view path) {
-  const auto slash = path.rfind('/');
-  if (slash == std::string_view::npos) {
-    return {&root, std::string(path)};
-  }
-  const auto parent_node = root.get(std::string(path.substr(0, slash)));
-  return {parent_node != nullptr ? parent_node.get() : nullptr,
-          std::string(path.substr(slash + 1))};
-}
-
-bool ApplyIniReplaceKeyAction(fcitx::RawConfig& parent, const std::string& key,
-                              std::string_view rule_path, std::string_view rule_new_key,
-                              std::vector<MigrationChange>& changes) {
-  const auto old_node = parent.get(key);
-  if (old_node == nullptr) {
-    return false;
-  }
-  const std::string new_key(rule_new_key);
-  if (parent.get(new_key) == nullptr) {
-    auto new_node = parent.get(new_key, true);
-    *new_node = *old_node;
-    changes.push_back({
-        .file = "vinput.conf",
-        .description = "replaced key '" + std::string(rule_path) + "' with '" + new_key + "'",
-    });
-  } else {
-    changes.push_back({
-        .file = "vinput.conf",
-        .description = "removed obsolete duplicate key '" + std::string(rule_path) + "'",
-    });
-  }
-  parent.remove(key);
-  return true;
-}
-
-bool ApplyIniRemoveKeyAction(fcitx::RawConfig& parent, const std::string& key,
-                             std::string_view rule_path, std::vector<MigrationChange>& changes) {
-  if (parent.remove(key)) {
-    changes.push_back({
-        .file = "vinput.conf",
-        .description = "removed obsolete key '" + std::string(rule_path) + "'",
-    });
-    return true;
-  }
-  return false;
-}
-
-bool ApplySingleIniRule(fcitx::RawConfig& parent, const std::string& key, const MigrationRule& rule,
-                        std::vector<MigrationChange>& changes) {
-  switch (rule.action) {
-  case ActionType::IniReplaceKey:
-    return ApplyIniReplaceKeyAction(parent, key, rule.path, rule.new_key, changes);
-  case ActionType::IniRemoveKey:
-    return ApplyIniRemoveKeyAction(parent, key, rule.path, changes);
-  case ActionType::Rename:
-  case ActionType::Remove:
-  case ActionType::Ensure:
-  case ActionType::ReplaceIfDefault:
-  case ActionType::ArrayReplaceSubstring:
-    return false;
-  }
-  return false;
-}
-
-bool ApplyIniRule(fcitx::RawConfig& root, const MigrationRule& rule,
-                  std::vector<MigrationChange>& changes) {
-  const auto matching_paths = CollectMatchingIniPaths(root, rule.path);
-  if (matching_paths.empty()) {
-    return false;
-  }
-
-  bool changed = false;
-  for (const auto& path : matching_paths) {
-    auto [parent, key] = ResolveIniParentAndKey(root, path);
-    if (parent != nullptr && ApplySingleIniRule(*parent, key, rule, changes)) {
-      changed = true;
-    }
-  }
-  return changed;
-}
-
 struct LoadedInputs {
   std::filesystem::path real_config_path;
-  std::filesystem::path real_conf_path;
   bool config_exists{false};
-  bool conf_exists{false};
   std::string raw_config;
-  std::string raw_conf;
   glz::json_t config_data;
-  fcitx::RawConfig conf_raw_config;
 };
 
 std::optional<LoadedInputs> ResolveAndLoadInputs(MigrationReport& report) {
@@ -608,41 +432,22 @@ std::optional<LoadedInputs> ResolveAndLoadInputs(MigrationReport& report) {
                                         &report.error)) {
     return std::nullopt;
   }
-  if (!vinput::file::ResolveSymlinkPath(report.conf_file, &inputs.real_conf_path, &report.error)) {
-    return std::nullopt;
-  }
 
   std::error_code ec;
   inputs.config_exists = std::filesystem::is_regular_file(inputs.real_config_path, ec);
-  inputs.conf_exists = std::filesystem::is_regular_file(inputs.real_conf_path, ec);
-
-  if (!inputs.config_exists && !inputs.conf_exists) {
-    report.needed = false;
-    report.applied = false;
+  if (!inputs.config_exists) {
     return inputs;
   }
 
-  if (inputs.config_exists) {
-    auto read_res = vinput::file::ReadTextFile(inputs.real_config_path);
-    if (!read_res) {
-      report.error = read_res.error();
-      return std::nullopt;
-    }
-    inputs.raw_config = std::move(*read_res);
-    if (bool(glz::read<kMigrationReadOpts>(inputs.config_data, inputs.raw_config))) {
-      report.error = "Failed to parse " + inputs.real_config_path.string() + ": invalid JSON";
-      return std::nullopt;
-    }
+  auto read_res = vinput::file::ReadTextFile(inputs.real_config_path);
+  if (!read_res) {
+    report.error = read_res.error();
+    return std::nullopt;
   }
-
-  if (inputs.conf_exists) {
-    auto read_res = vinput::file::ReadTextFile(inputs.real_conf_path);
-    if (!read_res) {
-      report.error = read_res.error();
-      return std::nullopt;
-    }
-    inputs.raw_conf = std::move(*read_res);
-    fcitx::readAsIni(inputs.conf_raw_config, inputs.real_conf_path.string());
+  inputs.raw_config = std::move(*read_res);
+  if (bool(glz::read<kMigrationReadOpts>(inputs.config_data, inputs.raw_config))) {
+    report.error = "Failed to parse " + inputs.real_config_path.string() + ": invalid JSON";
+    return std::nullopt;
   }
 
   return inputs;
@@ -650,10 +455,6 @@ std::optional<LoadedInputs> ResolveAndLoadInputs(MigrationReport& report) {
 
 bool IsFastPathSatisfied(const LoadedInputs& inputs,
                          const vinput::version::SemanticVersion& max_rule_ver) {
-  if (inputs.conf_exists && HasOutdatedIniKeys(inputs.conf_raw_config)) {
-    return false;
-  }
-
   if (!inputs.config_exists) {
     return true;
   }
@@ -672,9 +473,6 @@ bool IsFastPathSatisfied(const LoadedInputs& inputs,
 
 bool ShouldApplyRule(const MigrationRule& rule,
                      const std::optional<vinput::version::SemanticVersion>& config_ver) {
-  if (rule.target_file != "config.json") {
-    return false;
-  }
   const auto rule_ver_opt = vinput::version::Parse(rule.version);
   if (!rule_ver_opt.has_value()) {
     return false;
@@ -742,36 +540,6 @@ bool MigrateJsonConfig(glz::json_t& config_data, const std::vector<MigrationRule
   return rules_changed || ver_changed;
 }
 
-bool MigrateIniConfig(fcitx::RawConfig& conf_raw, const std::vector<MigrationRule>& rules,
-                      std::vector<MigrationChange>& changes) {
-  bool conf_changed = false;
-  for (const auto& rule : rules) {
-    if (rule.target_file != "vinput.conf") {
-      continue;
-    }
-    if (ApplyIniRule(conf_raw, rule, changes)) {
-      conf_changed = true;
-    }
-  }
-  return conf_changed;
-}
-
-tl::expected<std::filesystem::path, std::string>
-CreateBackupFile(const std::filesystem::path& target_path, std::string_view raw_content,
-                 std::string_view timestamp) {
-  std::error_code ec;
-  const auto backup_dir = target_path.parent_path() / "backups";
-  std::filesystem::create_directories(backup_dir, ec);
-  auto backup_file =
-      backup_dir / (target_path.filename().string() + ".bak." + std::string(timestamp));
-  auto res = vinput::file::AtomicWriteTextFile(backup_file, raw_content);
-  if (!res) {
-    return tl::make_unexpected("Failed to create backup for " + target_path.string() + ": " +
-                               res.error());
-  }
-  return backup_file;
-}
-
 bool SaveMigratedConfig(const LoadedInputs& inputs, const glz::json_t& config_data,
                         std::string_view timestamp, MigrationReport& report) {
   auto backup_res = CreateBackupFile(inputs.real_config_path, inputs.raw_config, timestamp);
@@ -790,84 +558,71 @@ bool SaveMigratedConfig(const LoadedInputs& inputs, const glz::json_t& config_da
   return true;
 }
 
-bool SaveMigratedConf(const LoadedInputs& inputs, fcitx::RawConfig& conf_raw_config,
-                      std::string_view timestamp, MigrationReport& report) {
-  auto backup_res = CreateBackupFile(inputs.real_conf_path, inputs.raw_conf, timestamp);
-  if (!backup_res) {
-    report.error = backup_res.error();
-    return false;
-  }
-  report.conf_backup = *backup_res;
-
-  if (!fcitx::safeSaveAsIni(conf_raw_config, inputs.real_conf_path.string())) {
-    report.error = "Failed to write migrated " + inputs.real_conf_path.string();
-    return false;
-  }
-  return true;
-}
-
 void ResolveReportPaths(const std::filesystem::path& config_path,
-                        const std::filesystem::path& conf_path, MigrationReport& report) {
+                        const std::filesystem::path& conf_path, bool has_addon_migrator,
+                        MigrationReport& report) {
   report.config_file = config_path.empty() ? vinput::path::CoreConfigPath() : config_path;
-  report.conf_file = conf_path.empty() ? vinput::path::FcitxAddonConfigPath() : conf_path;
-}
-
-bool SaveMigratedFiles(LoadedInputs& inputs, bool config_changed, bool conf_changed,
-                       MigrationReport& report) {
-  const std::string ts = GenerateTimestamp();
-  if (config_changed) {
-    if (!SaveMigratedConfig(inputs, inputs.config_data, ts, report)) {
-      return false;
-    }
+  if (has_addon_migrator) {
+    report.conf_file = conf_path.empty() ? vinput::path::FcitxAddonConfigPath() : conf_path;
   }
-  if (conf_changed) {
-    if (!SaveMigratedConf(inputs, inputs.conf_raw_config, ts, report)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 } // namespace
 
+tl::expected<std::filesystem::path, std::string>
+CreateBackupFile(const std::filesystem::path& target_path, std::string_view raw_content,
+                 std::string_view timestamp) {
+  std::error_code ec;
+  const auto backup_dir = target_path.parent_path() / "backups";
+  std::filesystem::create_directories(backup_dir, ec);
+  auto backup_file =
+      backup_dir / (target_path.filename().string() + ".bak." + std::string(timestamp));
+  auto res = vinput::file::AtomicWriteTextFile(backup_file, raw_content);
+  if (!res) {
+    return tl::make_unexpected("Failed to create backup for " + target_path.string() + ": " +
+                               res.error());
+  }
+  return backup_file;
+}
+
 MigrationReport RunConfigMigration(bool dry_run, const std::filesystem::path& config_path,
-                                   const std::filesystem::path& conf_path) {
+                                   const std::filesystem::path& conf_path,
+                                   AddonConfMigrator addon_migrator) {
   MigrationReport report;
-  ResolveReportPaths(config_path, conf_path, report);
+  ResolveReportPaths(config_path, conf_path, addon_migrator != nullptr, report);
 
   auto loaded_inputs = ResolveAndLoadInputs(report);
   if (!loaded_inputs.has_value()) {
     return report;
   }
   auto& inputs = *loaded_inputs;
-  if (!inputs.config_exists && !inputs.conf_exists) {
-    return report;
+
+  bool config_changed = false;
+  if (inputs.config_exists && !IsFastPathSatisfied(inputs, GetMaxRuleVersion())) {
+    config_changed = MigrateJsonConfig(inputs.config_data, GetRules(), report.changes);
   }
 
-  if (IsFastPathSatisfied(inputs, GetMaxRuleVersion())) {
-    report.needed = false;
-    report.applied = false;
-    return report;
+  const std::string timestamp = dry_run ? std::string{} : GenerateTimestamp();
+  AddonConfMigrationResult addon_result;
+  if (addon_migrator != nullptr) {
+    addon_result = addon_migrator(dry_run, report.conf_file, timestamp, report);
+    if (!report.error.empty()) {
+      return report;
+    }
   }
 
-  const auto& rules = GetRules();
-  const bool config_changed =
-      inputs.config_exists ? MigrateJsonConfig(inputs.config_data, rules, report.changes) : false;
-  const bool conf_changed =
-      inputs.conf_exists ? MigrateIniConfig(inputs.conf_raw_config, rules, report.changes) : false;
-
-  const bool has_changes = !report.changes.empty() || config_changed || conf_changed;
+  const bool has_changes = !report.changes.empty() || config_changed || addon_result.changed;
   report.needed = has_changes;
   if (!has_changes || dry_run) {
     report.applied = false;
     return report;
   }
 
-  if (!SaveMigratedFiles(inputs, config_changed, conf_changed, report)) {
+  if (config_changed && !SaveMigratedConfig(inputs, inputs.config_data, timestamp, report)) {
     return report;
   }
 
-  report.applied = true;
+  report.applied = config_changed || addon_result.applied;
   return report;
 }
 

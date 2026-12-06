@@ -53,8 +53,7 @@ target_include_directories(config PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_BINARY_
 
 target_link_libraries(
   config
-  PUBLIC Fcitx5::Config
-         ${GETTEXT_LIBRARIES}
+  PUBLIC ${GETTEXT_LIBRARIES}
          3rdparty_fmt
          spdlog::spdlog_header_only
          subprocess::subprocess

@@ -10,7 +10,19 @@
 #include "common/json/json_access.h"
 #include "common/utils/file_utils.h"
 
+#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+#include "addon/config/fcitx_config_migration.h"
+#endif
+
 namespace {
+
+vinput::migration::AddonConfMigrator DefaultAddonMigrator() {
+#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+  return vinput::addon::MigrateFcitxAddonConfig;
+#else
+  return nullptr;
+#endif
+}
 
 void ExpectTrue(bool condition, const std::string& msg = "") {
   if (!condition) {
@@ -44,7 +56,8 @@ void TestFastPath() {
   const std::string valid_conf = "[Trigger]\nMenuKey=Alt_R\n";
   ExpectTrue(vinput::file::AtomicWriteTextFile(conf_path, valid_conf).has_value());
 
-  const auto report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(report.error.empty(), report.error);
   ExpectTrue(!report.needed, "Fast-path should detect needed == false");
   ExpectTrue(!report.applied, "Fast-path should not apply changes");
@@ -103,7 +116,8 @@ void TestDryRunAndApply() {
   ExpectTrue(vinput::file::AtomicWriteTextFile(conf_path, legacy_conf_str).has_value());
 
   // 1. Dry run
-  const auto dry_report = vinput::migration::RunConfigMigration(true, config_path, conf_path);
+  const auto dry_report =
+      vinput::migration::RunConfigMigration(true, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(dry_report.error.empty(), dry_report.error);
   ExpectTrue(dry_report.needed, "Dry-run should report needed == true");
   ExpectTrue(!dry_report.applied, "Dry-run should report applied == false");
@@ -122,12 +136,15 @@ void TestDryRunAndApply() {
              "dry-run must not rename candidate_count");
 
   // 2. Apply migration
-  const auto apply_report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto apply_report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(apply_report.error.empty(), apply_report.error);
   ExpectTrue(apply_report.needed, "Apply should report needed == true");
   ExpectTrue(apply_report.applied, "Apply should report applied == true");
   ExpectTrue(std::filesystem::exists(apply_report.config_backup), "Config backup should exist");
+#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
   ExpectTrue(std::filesystem::exists(apply_report.conf_backup), "Conf backup should exist");
+#endif
 
   // 3. Verify in-place modified content
   auto r_cfg = vinput::file::ReadTextFile(config_path);
@@ -164,6 +181,7 @@ void TestDryRunAndApply() {
   ExpectEq(vinput::json::String(migrated_cfg, "version"), ">=2.5.0",
            "version stamped with >=2.5.0");
 
+#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
   std::string migrated_conf_str;
   auto r_conf = vinput::file::ReadTextFile(conf_path);
   ExpectTrue(r_conf.has_value(), r_conf ? "" : r_conf.error());
@@ -173,9 +191,11 @@ void TestDryRunAndApply() {
   ExpectTrue(migrated_conf_str.find("AsrMenuKey") == std::string::npos, "AsrMenuKey removed");
   ExpectTrue(migrated_conf_str.find("HoldActivationDelay") == std::string::npos,
              "HoldActivationDelay removed");
+#endif
 
   // 4. Test Idempotency (run again should detect needed == false)
-  const auto idemp_report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto idemp_report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(idemp_report.error.empty(), idemp_report.error);
   ExpectTrue(!idemp_report.needed, "Second migration run should report needed == false");
   ExpectTrue(!idemp_report.applied, "Second migration run should report applied == false");
@@ -202,8 +222,8 @@ void TestSymlinkPreservation() {
   std::filesystem::create_symlink(real_config, sym_config);
   ExpectTrue(std::filesystem::is_symlink(sym_config));
 
-  const auto report =
-      vinput::migration::RunConfigMigration(false, sym_config, sym_dir / "nonexistent.conf");
+  const auto report = vinput::migration::RunConfigMigration(
+      false, sym_config, sym_dir / "nonexistent.conf", DefaultAddonMigrator());
   ExpectTrue(report.error.empty(), report.error);
   ExpectTrue(report.applied, "Migration should apply on symlink");
 
@@ -235,11 +255,13 @@ void TestDefaultTemplateFastPath() {
   if (!std::filesystem::exists(default_cfg_path)) {
     return;
   }
-  const auto report = vinput::migration::RunConfigMigration(true, default_cfg_path, "/dev/null");
+  const auto report = vinput::migration::RunConfigMigration(true, default_cfg_path, "/dev/null",
+                                                            DefaultAddonMigrator());
   ExpectTrue(report.error.empty(), report.error);
   ExpectTrue(!report.needed, "default-config.json dry-run should report needed == false");
 }
 
+#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
 void TestVersionConstraintAndCustomizationPreserved() {
   const auto tmp_dir = std::filesystem::temp_directory_path() / "vinput_test_mig_custom_preserved";
   std::filesystem::remove_all(tmp_dir);
@@ -265,7 +287,8 @@ void TestVersionConstraintAndCustomizationPreserved() {
   const std::string initial_conf = "TriggerKey=Alt_R\nHoldActivationDelay=200\n";
   ExpectTrue(vinput::file::AtomicWriteTextFile(conf_path, initial_conf).has_value());
 
-  const auto report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(report.error.empty(), report.error);
   ExpectTrue(report.needed, "Migration should be needed due to obsolete INI key");
   ExpectTrue(report.applied, "Migration should be applied");
@@ -315,7 +338,8 @@ void TestUndefinedFieldsAndIntegrityPreserved() {
                                        "AnotherKey=AnotherVal\n";
   ExpectTrue(vinput::file::AtomicWriteTextFile(conf_path, conf_with_custom).has_value());
 
-  const auto report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(report.error.empty(), report.error);
   ExpectTrue(report.needed, "Migration should be needed");
   ExpectTrue(report.applied, "Migration should be applied");
@@ -344,13 +368,15 @@ void TestUndefinedFieldsAndIntegrityPreserved() {
              "AnotherKey must be preserved");
 
   // Idempotency check
-  const auto second_report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto second_report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(second_report.error.empty(), second_report.error);
   ExpectTrue(!second_report.needed, "Second run should report needed == false");
 
   std::error_code ec;
   std::filesystem::remove_all(tmp_dir, ec);
 }
+#endif
 
 void TestRegistryBaseUrlsMigration() {
   const auto tmp_dir = std::filesystem::temp_directory_path() / "vinput_test_mig_registry_urls";
@@ -373,7 +399,8 @@ void TestRegistryBaseUrlsMigration() {
 })";
   ExpectTrue(vinput::file::AtomicWriteTextFile(config_path, legacy_cfg).has_value());
 
-  const auto report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(report.error.empty(), report.error);
   ExpectTrue(report.needed, "Registry URL migration should be needed");
   ExpectTrue(report.applied, "Registry URL migration should be applied");
@@ -395,7 +422,8 @@ void TestRegistryBaseUrlsMigration() {
            "main");
   ExpectEq(urls[2].get<std::string>(), "https://mirror.example.com/vinput-registry");
 
-  const auto second_report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto second_report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(second_report.error.empty(), second_report.error);
   ExpectTrue(!second_report.needed, "Second run should report needed == false");
   ExpectTrue(!second_report.applied, "Second run should report applied == false");
@@ -410,7 +438,8 @@ void TestRegistryBaseUrlsMigration() {
   }
 })";
   ExpectTrue(vinput::file::AtomicWriteTextFile(config_path, custom_only_cfg).has_value());
-  const auto custom_report = vinput::migration::RunConfigMigration(false, config_path, conf_path);
+  const auto custom_report =
+      vinput::migration::RunConfigMigration(false, config_path, conf_path, DefaultAddonMigrator());
   ExpectTrue(custom_report.error.empty(), custom_report.error);
   ExpectTrue(custom_report.needed, "Version bump should still apply");
   ExpectTrue(custom_report.applied, "Custom-only config should be updated");
@@ -435,8 +464,10 @@ int main() {
   TestDryRunAndApply();
   TestSymlinkPreservation();
   TestDefaultTemplateFastPath();
+#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
   TestVersionConstraintAndCustomizationPreserved();
   TestUndefinedFieldsAndIntegrityPreserved();
+#endif
   TestRegistryBaseUrlsMigration();
   std::cout << "All test_config_migration tests passed!\n";
   return 0;

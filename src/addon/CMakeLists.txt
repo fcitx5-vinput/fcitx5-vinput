@@ -2,6 +2,17 @@ find_package(Fcitx5ModuleDBus REQUIRED)
 find_package(Fcitx5ModuleClipboard REQUIRED)
 find_package(Fcitx5ModuleNotifications REQUIRED)
 
+add_library(fcitx_config_migration STATIC config/fcitx_config_migration.cpp)
+
+set_target_properties(
+  fcitx_config_migration PROPERTIES POSITION_INDEPENDENT_CODE ON
+                                    OUTPUT_NAME "vinput-fcitx-config-migration"
+)
+
+target_include_directories(fcitx_config_migration PUBLIC ${CMAKE_SOURCE_DIR}/src)
+
+target_link_libraries(fcitx_config_migration PUBLIC config Fcitx5::Config)
+
 add_library(
   addon_core OBJECT config/vinput_config.cpp core/vinput.cpp core/context_writer.cpp
                     dbus/vinput_dbus.cpp input/vinput_keyevent.cpp menu/palette_command.cpp

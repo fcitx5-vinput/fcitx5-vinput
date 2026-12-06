@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
+#include <tl/expected.hpp>
 #include <vector>
 
 namespace vinput::migration {
@@ -22,9 +24,27 @@ struct MigrationReport {
   std::string error;
 };
 
+struct AddonConfMigrationResult {
+  bool changed = false;
+  bool applied = false;
+};
+
+using AddonConfMigrator = AddonConfMigrationResult (*)(bool dry_run,
+                                                       const std::filesystem::path& conf_path,
+                                                       std::string_view timestamp,
+                                                       MigrationReport& report);
+
+// Create a timestamped backup next to target_path under `backups/`.
+tl::expected<std::filesystem::path, std::string>
+CreateBackupFile(const std::filesystem::path& target_path, std::string_view raw_content,
+                 std::string_view timestamp);
+
 // Run all registered migrations in order, with automatic backups before modifying files.
+// When `addon_migrator` is provided, it migrates `conf_path` (defaulting to the Fcitx5 addon
+// config path) alongside `config.json`.
 MigrationReport RunConfigMigration(bool dry_run = false,
                                    const std::filesystem::path& config_path = {},
-                                   const std::filesystem::path& conf_path = {});
+                                   const std::filesystem::path& conf_path = {},
+                                   AddonConfMigrator addon_migrator = nullptr);
 
 } // namespace vinput::migration
