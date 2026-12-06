@@ -15,6 +15,7 @@
 #include "common/config/core_config_view.h"
 #include "common/i18n.h"
 #include "common/json/json_access.h"
+#include "common/notify/notification_bridge.h"
 #include "common/utils/debug_log.h"
 #include "common/utils/time_utils.h"
 

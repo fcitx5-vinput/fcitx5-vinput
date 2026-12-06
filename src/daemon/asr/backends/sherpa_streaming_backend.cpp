@@ -19,6 +19,7 @@
 #include "common/config/core_config_types.h"
 #include "common/i18n.h"
 #include "common/json/json_access.h"
+#include "common/notify/notification_bridge.h"
 #include "common/utils/debug_log.h"
 #include "common/utils/string_utils.h"
 
