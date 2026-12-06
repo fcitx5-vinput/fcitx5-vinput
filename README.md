@@ -172,6 +172,28 @@ Open **Vinput GUI** → **Resources → Models** → download and activate a mod
 - **Tap** `Alt_R` — start/stop recording
 - **Hold** `Alt_R` — push-to-talk
 
+## Streaming auto-commit (opt-in)
+
+Long streaming transcripts are previewed in the preedit. To keep the preedit short, set
+`AutoCommitWidth` in `~/.config/fcitx5/conf/vinput.conf`:
+
+```ini
+AutoCommitWidth=40
+```
+
+When the uncommitted transcript exceeds this visual width and the same prefix was produced by
+two consecutive partial results, that prefix is committed to the application immediately. The
+commit point prefers sentence punctuation and never splits a UTF-8 grapheme or an ASCII word.
+`0` disables the feature (default).
+
+Caveats:
+
+- Early-committed text cannot be revised or cancelled. Enable it only where that trade-off is
+  acceptable.
+- It is disabled for command mode and for scenes with an LLM prompt or candidates. LLM
+  post-processing rewrites the full transcript, which is incompatible with early commits.
+- The provider must emit cumulative partial text.
+
 ## Key bindings
 
 | Key | Default | Function |

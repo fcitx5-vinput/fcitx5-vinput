@@ -1153,6 +1153,19 @@ msgstr ""
 "实时流式识别预览的最大视觉显示列宽。较早的内容会被折叠为“句首...句尾”。设为 "
 "0 则禁用折叠。默认值为 60。"
 
+#: src/common/config/vinput_config.cpp:105
+msgid "Auto Commit Width"
+msgstr "自动提交宽度"
+
+#: src/common/config/vinput_config.cpp:109
+msgid ""
+"Commit the stable prefix of the live transcript once it exceeds this visual "
+"column width. Only text unchanged across two consecutive partial results is "
+"committed. Set to 0 to disable. Default is 0."
+msgstr ""
+"实时转写的稳定前缀超过此视觉列宽时，提前提交该前缀。只有连续两次流式结果中保持"
+"不变的内容才会被提交。设为 0 则禁用。默认值为 0。"
+
 #: src/common/config/vinput_config.cpp:121
 msgid "Open Vinput Settings"
 msgstr "打开 Vinput 设置"

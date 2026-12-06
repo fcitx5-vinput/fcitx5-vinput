@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -197,6 +198,93 @@ std::string LimitPreviewText(std::string_view text, int max_display_width) {
     return TruncateTailOnly(u32, graphemes, max_width);
   }
   return TruncateHeadAndTail(u32, graphemes, max_width, ellipsis_width, ellipsis);
+}
+
+// Longest common UTF-8 prefix of two strings, backtracked so it never ends in
+// the middle of a multi-byte codepoint.
+std::string CommonUtf8Prefix(const std::string& lhs, const std::string& rhs) {
+  const size_t limit = std::min(lhs.size(), rhs.size());
+  size_t i = 0;
+  while (i < limit && lhs[i] == rhs[i]) {
+    ++i;
+  }
+  while (i > 0 && i < lhs.size() && (static_cast<unsigned char>(lhs[i]) & 0xC0U) == 0x80U) {
+    --i;
+  }
+  return lhs.substr(0, i);
+}
+
+bool IsCommitPunctuation(std::string_view grapheme) {
+  return grapheme == "。" || grapheme == "！" || grapheme == "？" || grapheme == "；" ||
+         grapheme == "，" || grapheme == "、" || grapheme == "." || grapheme == "!" ||
+         grapheme == "?" || grapheme == ";" || grapheme == "," || grapheme == ":";
+}
+
+// Returns the part of `stable_text` that is safe to commit now, or nullopt when
+// it is still shorter than the configured width.
+std::optional<std::string> FindAutoCommitPrefix(std::string_view stable_text, int max_width) {
+  if (max_width <= 0 || stable_text.empty()) {
+    return std::nullopt;
+  }
+
+  std::u32string u32;
+  unicode::utf8::decode(stable_text.data(), stable_text.size(), u32);
+  const auto graphemes = ExtractGraphemes(u32);
+  if (graphemes.empty()) {
+    return std::nullopt;
+  }
+
+  const auto width_limit = static_cast<size_t>(max_width);
+  size_t total_width = 0;
+  for (const auto& grapheme : graphemes) {
+    total_width += grapheme.width;
+  }
+  if (total_width <= width_limit) {
+    return std::nullopt;
+  }
+
+  size_t width = 0;
+  size_t hard_cut = 0;
+  size_t punct_cut = 0;
+  size_t punct_width = 0;
+  for (size_t i = 0; i < graphemes.size(); ++i) {
+    const auto& grapheme = graphemes[i];
+    if (width + grapheme.width > width_limit) {
+      break;
+    }
+    width += grapheme.width;
+    hard_cut = i + 1;
+    if (IsCommitPunctuation(SubstringUtf8(u32, grapheme.start, grapheme.length))) {
+      punct_cut = i + 1;
+      punct_width = width;
+    }
+  }
+  if (hard_cut == 0) {
+    return std::nullopt;
+  }
+
+  size_t chosen = hard_cut;
+  if (punct_cut > 0 && punct_width * 2 >= width_limit) {
+    chosen = punct_cut;
+  }
+
+  // Do not split a run of ASCII letters/digits in half.
+  while (chosen < graphemes.size()) {
+    const std::string before =
+        SubstringUtf8(u32, graphemes[chosen - 1].start, graphemes[chosen - 1].length);
+    const std::string after = SubstringUtf8(u32, graphemes[chosen].start, graphemes[chosen].length);
+    const bool before_alnum =
+        before.size() == 1 && std::isalnum(static_cast<unsigned char>(before[0])) != 0;
+    const bool after_alnum =
+        after.size() == 1 && std::isalnum(static_cast<unsigned char>(after[0])) != 0;
+    if (!before_alnum || !after_alnum || chosen == 1) {
+      break;
+    }
+    --chosen;
+  }
+
+  const auto& last = graphemes[chosen - 1];
+  return SubstringUtf8(u32, 0, last.start + last.length);
 }
 
 std::string ComposeLivePreedit(const std::string& transcript_text, const std::string& fallback_text,
@@ -562,18 +650,24 @@ void VinputEngine::enterBusyState(fcitx::InputContext* ic, bool command_mode,
   session_->command_mode = command_mode;
   session_->raw_prev = effective_raw_prev;
   status_ic_ = ic;
+
+  std::string visible_transcript = session_->transcript_text;
+  if (!session_->committed_text.empty() &&
+      visible_transcript.rfind(session_->committed_text, 0) == 0) {
+    visible_transcript.erase(0, session_->committed_text.size());
+  }
+
   if (!session_->raw_prev) {
     updateVoicePresentation(ic, preedit_text);
-  } else if (postprocessing && !session_->transcript_text.empty()) {
-    const auto transcript =
-        LimitPreviewText(command_mode ? CommandTranscriptPreeditText(session_->transcript_text)
-                                      : session_->transcript_text,
-                         max_streaming_display_width_);
+  } else if (postprocessing && !visible_transcript.empty()) {
+    const auto transcript = LimitPreviewText(
+        command_mode ? CommandTranscriptPreeditText(visible_transcript) : visible_transcript,
+        max_streaming_display_width_);
     updateVoicePresentation(ic, command_mode ? ApplyingCommandPreeditText() : preedit_text,
                             transcript);
   } else {
-    updateVoicePresentation(ic, ComposeLivePreedit(session_->transcript_text, preedit_text,
-                                                   max_streaming_display_width_));
+    updateVoicePresentation(
+        ic, ComposeLivePreedit(visible_transcript, preedit_text, max_streaming_display_width_));
   }
   ensureStatusSync();
 }
@@ -809,7 +903,8 @@ void VinputEngine::recordAsrCandidateContext(fcitx::InputContext* ic,
 }
 
 void VinputEngine::commitResultText(fcitx::InputContext* ic, const vinput::result::Payload& payload,
-                                    bool commit_from_llm, bool is_command) {
+                                    bool commit_from_llm, bool is_command,
+                                    const std::string& committed_prefix) {
   if (commit_from_llm) {
     appendContextEntry(payload.commitText, "llm", ic);
   }
@@ -819,13 +914,34 @@ void VinputEngine::commitResultText(fcitx::InputContext* ic, const vinput::resul
     DeleteSelectedSurroundingText(ic);
   }
 
-  ic->commitString(payload.commitText);
+  std::string commit_text = payload.commitText;
+  if (!committed_prefix.empty()) {
+    if (commit_text.rfind(committed_prefix, 0) == 0) {
+      commit_text.erase(0, committed_prefix.size());
+    } else {
+      const auto common = CommonUtf8Prefix(commit_text, committed_prefix);
+      VLOG_WARN("vinput: final transcript changed after early commit; stripping common prefix "
+                "({} bytes)",
+                common.size());
+      if (!common.empty()) {
+        commit_text.erase(0, common.size());
+      }
+    }
+    VLOG_INFO("vinput: final commit strips early-committed prefix ({} -> {} bytes)",
+              payload.commitText.size(), commit_text.size());
+  }
+
+  ic->commitString(commit_text);
 }
 
 void VinputEngine::restoreRecordingPreedit() {
   if (session_.has_value()) {
+    std::string visible = session_->transcript_text;
+    if (!session_->committed_text.empty() && visible.rfind(session_->committed_text, 0) == 0) {
+      visible.erase(0, session_->committed_text.size());
+    }
     updateVoicePresentation(session_->ic,
-                            ComposeLivePreedit(session_->transcript_text,
+                            ComposeLivePreedit(visible,
                                                session_->command_mode ? CommandingPreeditText()
                                                                       : RecordingPreeditText(),
                                                max_streaming_display_width_));
@@ -850,6 +966,11 @@ void VinputEngine::handleRecognitionResultPayload(const std::string& payload_tex
   }
 
   rememberInputContext(ic);
+
+  std::string committed_prefix;
+  if (session_.has_value()) {
+    committed_prefix = session_->committed_text;
+  }
 
   const auto payload = vinput::result::Parse(payload_text);
   if (!recording_active) {
@@ -883,7 +1004,7 @@ void VinputEngine::handleRecognitionResultPayload(const std::string& payload_tex
     return;
   }
 
-  commitResultText(ic, payload, llm_summary.commit_from_llm, is_command);
+  commitResultText(ic, payload, llm_summary.commit_from_llm, is_command, committed_prefix);
 
   if (recording_active) {
     restoreRecordingPreedit();
@@ -938,7 +1059,50 @@ void VinputEngine::handleRecognitionPartial(const std::string& transcript_text) 
     return;
   }
 
-  updateVoicePresentation(ic, ComposeLivePreedit(transcript_text,
+  std::string visible = transcript_text;
+  if (!session.committed_text.empty()) {
+    if (visible.rfind(session.committed_text, 0) == 0) {
+      visible.erase(0, session.committed_text.size());
+    } else {
+      VLOG_WARN("vinput: auto-committed prefix changed; disabling auto-commit for this session");
+      session.auto_commit_disabled = true;
+      const std::string common = CommonUtf8Prefix(session.committed_text, transcript_text);
+      visible = transcript_text.substr(std::min(common.size(), transcript_text.size()));
+    }
+  }
+
+  const std::string stable = CommonUtf8Prefix(session.previous_transcript, transcript_text);
+  session.previous_transcript = transcript_text;
+
+  if (auto_commit_width_ > 0 && session.phase == Session::Phase::Recording &&
+      auto_commit_raw_scene_ && !session.command_mode && !session.auto_commit_disabled) {
+    std::string stable_visible = stable;
+    if (!session.committed_text.empty()) {
+      if (stable_visible.rfind(session.committed_text, 0) == 0) {
+        stable_visible.erase(0, session.committed_text.size());
+      } else {
+        stable_visible.clear();
+      }
+    }
+
+    for (int i = 0; i < 4; ++i) {
+      const auto prefix = FindAutoCommitPrefix(stable_visible, auto_commit_width_);
+      if (!prefix.has_value()) {
+        break;
+      }
+      ic->commitString(*prefix);
+      VLOG_DEBUG("vinput: auto-committed stable prefix ({} bytes)", prefix->size());
+      session.committed_text += *prefix;
+      if (stable_visible.rfind(*prefix, 0) == 0) {
+        stable_visible.erase(0, prefix->size());
+      }
+      if (visible.rfind(*prefix, 0) == 0) {
+        visible.erase(0, prefix->size());
+      }
+    }
+  }
+
+  updateVoicePresentation(ic, ComposeLivePreedit(visible,
                                                  session.command_mode ? CommandingPreeditText()
                                                                       : RecordingPreeditText(),
                                                  max_streaming_display_width_));

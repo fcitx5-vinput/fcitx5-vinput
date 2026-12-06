@@ -98,6 +98,16 @@ std::string MaxStreamingDisplayWidthTooltip() {
            "folded into 'head...tail'. Set to 0 to disable folding. Default is 60.");
 }
 
+std::string AutoCommitWidthLabel() {
+  return _("Auto Commit Width");
+}
+
+std::string AutoCommitWidthTooltip() {
+  return _("Commit the stable prefix of the live transcript once it exceeds this visual column "
+           "width. Only text unchanged across two consecutive partial results is committed. "
+           "Set to 0 to disable. Default is 0.");
+}
+
 } // namespace
 
 VinputConfig::VinputConfig()
@@ -118,4 +128,7 @@ VinputConfig::VinputConfig()
       maxStreamingDisplayWidth(this, "MaxStreamingDisplayWidth", MaxStreamingDisplayWidthLabel(),
                                60, fcitx::IntConstrain(0, 500), {},
                                fcitx::ToolTipAnnotation(MaxStreamingDisplayWidthTooltip())),
+      autoCommitWidth(this, "AutoCommitWidth", AutoCommitWidthLabel(), 0,
+                      fcitx::IntConstrain(0, 500), {},
+                      fcitx::ToolTipAnnotation(AutoCommitWidthTooltip())),
       modelManager(this, "ModelManager", _("Open Vinput Settings"), "vinput-gui") {}

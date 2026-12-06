@@ -359,6 +359,7 @@ void VinputEngine::applySettings() {
   page_next_keys_ = config_.pageNextKeys.value();
   trigger_mode_ = config_.triggerMode.value();
   max_streaming_display_width_ = config_.maxStreamingDisplayWidth.value();
+  auto_commit_width_ = config_.autoCommitWidth.value();
   reloadSceneConfig();
   reloadPaletteItems();
 }
@@ -368,6 +369,9 @@ void VinputEngine::reloadSceneConfig() {
   scene_config_.activeSceneId = core_config.scenes.activeScene;
   scene_config_.scenes = core_config.scenes.definitions;
   active_scene_id_ = scene_config_.activeSceneId;
+
+  const auto active_scene = vinput::scene::Resolve(scene_config_, active_scene_id_);
+  auto_commit_raw_scene_ = active_scene.llm_max_candidates == 0 && active_scene.prompt.empty();
 
   int max_cl = 0;
   for (const auto& s : scene_config_.scenes) {

@@ -144,7 +144,7 @@ private:
   void recordAsrCandidateContext(fcitx::InputContext* ic, const vinput::result::Payload& payload,
                                  bool is_command, const std::string& command_selected_text);
   void commitResultText(fcitx::InputContext* ic, const vinput::result::Payload& payload,
-                        bool commit_from_llm, bool is_command);
+                        bool commit_from_llm, bool is_command, const std::string& committed_prefix);
   void restoreRecordingPreedit();
   void onRecognitionPartial(fcitx::dbus::Message& msg);
   void handleInjectedRecognitionPartial(fcitx::InputContext* ic,
@@ -214,6 +214,9 @@ private:
     bool trigger_released = false;
     bool raw_prev = true;
     std::string transcript_text;
+    std::string committed_text;
+    std::string previous_transcript;
+    bool auto_commit_disabled = false;
     bool stop_on_release = false;
   };
   std::optional<Session> session_;
@@ -302,6 +305,8 @@ private:
   VinputConfig config_;
   std::unique_ptr<vinput::addon::AsyncContextWriter> context_writer_;
   int max_streaming_display_width_{60};
+  int auto_commit_width_{0};
+  bool auto_commit_raw_scene_{false};
   TriggerMode trigger_mode_{TriggerMode::Both};
 };
 
