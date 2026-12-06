@@ -201,6 +201,30 @@ void TestSinglePassAppendAndDetectSpeech() {
          "Gained samples must be preserved in order");
   auto tail = buffer.DrainStreamingTail();
   Expect(tail.size() == 8, "Tail must contain remaining 8 samples");
+  Expect(buffer.HasNonZeroSample(), "Buffer must record non-zero samples");
+}
+
+void TestHasNonZeroSampleTracking() {
+  vinput::daemon::runtime::AudioRecordingBuffer buffer;
+  buffer.Reset(2.0F);
+  Expect(!buffer.HasNonZeroSample(), "Fresh buffer must report no non-zero samples");
+
+  const std::array<int16_t, 4> zeros{0, 0, 0, 0};
+  buffer.AppendStartup(zeros);
+  buffer.Activate(/*is_buffered=*/true);
+  buffer.Append(zeros);
+  Expect(!buffer.HasNonZeroSample(), "All-zero startup + live PCM must remain zero");
+
+  const std::array<int16_t, 3> low_nonzero{0, 1, 0};
+  buffer.Append(low_nonzero);
+  Expect(buffer.HasNonZeroSample(), "Any non-zero sample must flip HasNonZeroSample");
+
+  buffer.Clear();
+  Expect(!buffer.HasNonZeroSample(), "Clear must reset HasNonZeroSample");
+
+  buffer.Reset(1.0F);
+  buffer.AppendStartup(low_nonzero);
+  Expect(buffer.HasNonZeroSample(), "Startup non-zero sample must be tracked before activation");
 }
 
 } // namespace
@@ -213,6 +237,7 @@ int main() {
   TestSetGainAndClear();
   TestCancellationBeforeActivation();
   TestSinglePassAppendAndDetectSpeech();
+  TestHasNonZeroSampleTracking();
   std::cout << "All AudioRecordingBuffer tests passed!\n";
   return 0;
 }
