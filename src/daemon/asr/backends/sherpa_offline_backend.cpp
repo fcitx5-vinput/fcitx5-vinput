@@ -699,9 +699,9 @@ private:
 class SherpaOfflineBackend : public AsrBackend {
 public:
   SherpaOfflineBackend(ModelInfo model_info, AsrConfig asr_config, std::string provider_id,
-                       vinput::notify::NotificationBridge* notification_bridge)
+                       vinput::notify::NotificationSink notification_sink)
       : model_info_(std::move(model_info)), asr_config_(std::move(asr_config)),
-        provider_id_(std::move(provider_id)), notification_bridge_(notification_bridge) {}
+        provider_id_(std::move(provider_id)), notification_sink_(std::move(notification_sink)) {}
 
   SherpaOfflineBackend(const SherpaOfflineBackend&) = delete;
   SherpaOfflineBackend& operator=(const SherpaOfflineBackend&) = delete;
@@ -756,7 +756,7 @@ private:
     if (!recognizer.has_value() || !recognizer->Valid()) {
       return false;
     }
-    NotifyLocalAsrWarnings(provider_id_, hotword_warnings, notification_bridge_);
+    NotifyLocalAsrWarnings(hotword_warnings, notification_sink_);
 
     auto context = std::make_shared<SharedOfflineContext>();
     context->recognizer = std::move(*recognizer);
@@ -786,7 +786,7 @@ private:
   ModelInfo model_info_;
   AsrConfig asr_config_;
   std::string provider_id_;
-  vinput::notify::NotificationBridge* notification_bridge_ = nullptr;
+  vinput::notify::NotificationSink notification_sink_;
   std::mutex mutex_;
   std::shared_ptr<SharedOfflineContext> context_;
 };
@@ -799,7 +799,7 @@ private:
 std::unique_ptr<AsrBackend>
 CreateSherpaOfflineBackend(const CoreConfig& config, const LocalAsrProvider& provider,
                            LocalAsrModelContext context, std::string* error,
-                           vinput::notify::NotificationBridge* notification_bridge) {
+                           vinput::notify::NotificationSink notification_sink) {
   context.asr_config.vad_enabled = config.asr.vad.enabled;
   context.asr_config.vad_model_path = VINPUT_VAD_MODEL_PATH;
   context.asr_config.vad_threshold = static_cast<float>(config.asr.vad.threshold);
@@ -812,7 +812,7 @@ CreateSherpaOfflineBackend(const CoreConfig& config, const LocalAsrProvider& pro
     error->clear();
   }
   return std::make_unique<SherpaOfflineBackend>(context.info, std::move(context.asr_config),
-                                                provider.id, notification_bridge);
+                                                provider.id, std::move(notification_sink));
 }
 
 } // namespace vinput::daemon::asr

@@ -459,9 +459,9 @@ bool ConfigureModelFamily(const ModelInfo& info, const StreamingRecognizerConfig
 class SherpaStreamingBackend : public AsrBackend {
 public:
   SherpaStreamingBackend(ModelInfo model_info, AsrConfig asr_config, std::string provider_id,
-                         vinput::notify::NotificationBridge* notification_bridge)
+                         vinput::notify::NotificationSink notification_sink)
       : model_info_(std::move(model_info)), asr_config_(std::move(asr_config)),
-        provider_id_(std::move(provider_id)), notification_bridge_(notification_bridge) {}
+        provider_id_(std::move(provider_id)), notification_sink_(std::move(notification_sink)) {}
 
   SherpaStreamingBackend(const SherpaStreamingBackend&) = delete;
   SherpaStreamingBackend& operator=(const SherpaStreamingBackend&) = delete;
@@ -544,7 +544,7 @@ private:
     }
 
     recognizer_ = std::move(recognizer);
-    NotifyLocalAsrWarnings(provider_id_, ctx.hotword_warnings, notification_bridge_);
+    NotifyLocalAsrWarnings(ctx.hotword_warnings, notification_sink_);
 
     VLOG_INFO(
         "sherpa-onnx streaming ASR initialized successfully (family: {}, lang: {}, threads: {})",
@@ -583,7 +583,7 @@ private:
   ModelInfo model_info_;
   AsrConfig asr_config_;
   std::string provider_id_;
-  vinput::notify::NotificationBridge* notification_bridge_ = nullptr;
+  vinput::notify::NotificationSink notification_sink_;
   std::mutex recognizer_mutex_;
   std::optional<sherpa::OnlineRecognizer> recognizer_;
 };
@@ -593,7 +593,7 @@ private:
 std::unique_ptr<AsrBackend>
 CreateSherpaStreamingBackend(const LocalAsrProvider& provider, LocalAsrModelContext context,
                              std::string* error,
-                             vinput::notify::NotificationBridge* notification_bridge) {
+                             vinput::notify::NotificationSink notification_sink) {
   context.asr_config.vad_enabled = false;
   context.asr_config.vad_model_path.clear();
 
@@ -601,7 +601,7 @@ CreateSherpaStreamingBackend(const LocalAsrProvider& provider, LocalAsrModelCont
     error->clear();
   }
   return std::make_unique<SherpaStreamingBackend>(context.info, std::move(context.asr_config),
-                                                  provider.id, notification_bridge);
+                                                  provider.id, std::move(notification_sink));
 }
 
 } // namespace vinput::daemon::asr

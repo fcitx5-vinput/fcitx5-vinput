@@ -503,18 +503,22 @@ void TestBpeHotwordAdaptationAndWarnings() {
   TEST_ASSERT(oov_res->warnings.size() == 1);
   TEST_ASSERT(oov_res->warnings[0].find("\xe9\xbe\x98") != std::string::npos);
 
-  // NotifyLocalAsrWarnings forwards structured warnings matching production desktop filter
+  // NotifyLocalAsrWarnings emits a single daemon-native warning for 1 warning,
+  // and collapses multiple warnings into one summary popup so desktop notifications stay
+  // restrained.
   std::vector<vinput::notify::Notification> delivered;
-  vinput::notify::NotificationBridge bridge([&delivered](const vinput::notify::Notification& n) {
-    if (n.is_structured) {
-      delivered.push_back(n);
-    }
-  });
-  NotifyLocalAsrWarnings("", oov_res->warnings, &bridge);
+  auto sink = [&delivered](const vinput::notify::Notification& n) { delivered.push_back(n); };
+  NotifyLocalAsrWarnings(oov_res->warnings, sink);
   TEST_ASSERT(delivered.size() == 1);
-  TEST_ASSERT(delivered[0].is_structured);
   TEST_ASSERT(delivered[0].level == vinput::notify::NotificationLevel::Warning);
   TEST_ASSERT(delivered[0].body.find("\xe9\xbe\x98") != std::string::npos);
+
+  delivered.clear();
+  const std::vector<std::string> multi_warnings = {"warning one", "warning two", "warning three"};
+  NotifyLocalAsrWarnings(multi_warnings, sink);
+  TEST_ASSERT(delivered.size() == 1);
+  TEST_ASSERT(delivered[0].level == vinput::notify::NotificationLevel::Warning);
+  TEST_ASSERT(delivered[0].body.find('3') != std::string::npos);
 
   // Vocab with multi-char Chinese merge leaves connected word intact
   const auto merged_vocab = temp_dir->Path() / "merged_bpe.vocab";

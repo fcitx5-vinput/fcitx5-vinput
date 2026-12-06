@@ -2141,6 +2141,10 @@ msgstr "创建 sherpa-streaming 流失败"
 msgid "failed to create sherpa-streaming recognizer for family '%s'"
 msgstr "为家族 '%s' 创建 sherpa-streaming 识别器失败"
 
-#: src/daemon/asr/hotword_utils.cpp:526
+#: src/daemon/asr/hotword_utils.cpp:535
 msgid "Hotword '%s' cannot be fully encoded by BPE vocabulary (unmatched: %s) and will partially map to <unk>"
 msgstr "热词 '%s' 无法被 BPE 词表完整编码（未匹配：%s），将部分退化为 <unk>"
+
+#: src/daemon/asr/local_asr_model_loader.cpp:64
+msgid "%zu hotwords cannot be fully encoded by the current BPE vocabulary and will partially map to <unk>. Check daemon logs for details."
+msgstr "%zu 条热词无法被当前 BPE 词表完整编码，将部分退化为 <unk>，详情请查看守护进程日志。"

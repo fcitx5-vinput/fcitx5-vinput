@@ -134,27 +134,6 @@ struct NotificationBridge::Impl {
     }
   }
 
-  void EnqueueIfNotDuplicateLocked(Notification n, std::vector<Notification>& ready_to_send) {
-    const auto now = Now();
-    const std::string dedup_key = MakeDedupKey(n.is_structured, n.title, n.body);
-
-    auto it = dedup_cache_.find(dedup_key);
-    if (it != dedup_cache_.end()) {
-      if ((now - it->second.timestamp) < dedup_window_) {
-        it->second.timestamp = now;
-        return;
-      }
-      it->second.timestamp = now;
-    } else {
-      dedup_cache_.emplace(dedup_key, DedupEntry{.timestamp = now});
-      if (dedup_cache_.size() > kMaxDedupCacheSize) {
-        EvictStaleDedupEntriesLocked(now);
-      }
-    }
-
-    ready_to_send.push_back(std::move(n));
-  }
-
   void ProcessLineLocked(std::string_view source_id, std::string_view raw_line,
                          std::string_view default_title, std::vector<Notification>& ready_to_send) {
     const std::string_view trimmed = vinput::str::Trim(raw_line);
@@ -179,7 +158,24 @@ struct NotificationBridge::Impl {
       n.is_structured = false;
     }
 
-    EnqueueIfNotDuplicateLocked(std::move(n), ready_to_send);
+    const auto now = Now();
+    const std::string dedup_key = MakeDedupKey(n.is_structured, n.title, n.body);
+
+    auto it = dedup_cache_.find(dedup_key);
+    if (it != dedup_cache_.end()) {
+      if ((now - it->second.timestamp) < dedup_window_) {
+        it->second.timestamp = now;
+        return;
+      }
+      it->second.timestamp = now;
+    } else {
+      dedup_cache_.emplace(dedup_key, DedupEntry{.timestamp = now});
+      if (dedup_cache_.size() > kMaxDedupCacheSize) {
+        EvictStaleDedupEntriesLocked(now);
+      }
+    }
+
+    ready_to_send.push_back(std::move(n));
   }
 
   void Dispatch(const std::vector<Notification>& notifications) const {
@@ -241,23 +237,6 @@ void NotificationBridge::DeliverLine(std::string_view source_id, std::string_vie
   {
     const std::scoped_lock lock(impl_->mutex_);
     impl_->ProcessLineLocked(source_id, raw_line, default_title, to_send);
-  }
-  impl_->Dispatch(to_send);
-}
-
-void NotificationBridge::DeliverNotification(std::string_view /*source_id*/,
-                                             Notification notification) {
-  if (vinput::str::Trim(notification.body).empty()) {
-    return;
-  }
-  notification.is_structured = true;
-  if (notification.title.empty()) {
-    notification.title = _("Voice Input");
-  }
-  std::vector<Notification> to_send;
-  {
-    const std::scoped_lock lock(impl_->mutex_);
-    impl_->EnqueueIfNotDuplicateLocked(std::move(notification), to_send);
   }
   impl_->Dispatch(to_send);
 }

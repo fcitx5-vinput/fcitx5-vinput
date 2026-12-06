@@ -269,34 +269,6 @@ void TestStructuredNotSuppressedByPlainTextDedup() {
   ExpectTrue(delivered.size() == 2, "duplicate structured notification must be deduplicated");
 }
 
-void TestDeliverStructuredNotification() {
-  std::vector<Notification> desktop_popups;
-  NotificationBridge bridge([&](const Notification& n) {
-    if (n.is_structured) {
-      desktop_popups.push_back(n);
-    }
-  });
-
-  bridge.DeliverNotification("local.asr", Notification{
-                                              .title = "Local ASR",
-                                              .body = "Hotword warning",
-                                              .level = vinput::notify::NotificationLevel::Warning,
-                                              .is_structured = false,
-                                          });
-  ExpectTrue(desktop_popups.size() == 1,
-             "DeliverNotification must mark notification structured for desktop delivery");
-  ExpectTrue(desktop_popups[0].title == "Local ASR", "structured title preserved");
-  ExpectTrue(desktop_popups[0].body == "Hotword warning", "structured body preserved");
-
-  // Duplicate structured notification within dedup window is suppressed
-  bridge.DeliverNotification("local.asr", Notification{
-                                              .title = "Local ASR",
-                                              .body = "Hotword warning",
-                                              .level = vinput::notify::NotificationLevel::Warning,
-                                          });
-  ExpectTrue(desktop_popups.size() == 1, "duplicate structured notification suppressed");
-}
-
 } // namespace
 
 int main() {
@@ -311,6 +283,5 @@ int main() {
   TestRememberedDefaultTitleOnFlush();
   TestStructuredFilteringForDesktopNotification();
   TestStructuredNotSuppressedByPlainTextDedup();
-  TestDeliverStructuredNotification();
   return 0;
 }

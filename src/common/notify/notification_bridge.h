@@ -54,10 +54,6 @@ public:
   void DeliverLine(std::string_view source_id, std::string_view raw_line,
                    std::string_view default_title = {});
 
-  // Delivers a structured notification directly (e.g. daemon-originated warnings),
-  // applying the same sliding-window deduplication before forwarding to `sink`.
-  void DeliverNotification(std::string_view source_id, Notification notification);
-
   // Flushes any remaining incomplete line in `source_id`'s buffer (e.g. on child process exit).
   void Flush(std::string_view source_id, std::string_view default_title = {});
 

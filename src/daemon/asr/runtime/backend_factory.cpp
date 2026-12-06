@@ -4,11 +4,13 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 #include "common/config/core_config_types.h"
 #include "common/config/core_config_view.h"
 #include "common/i18n.h"
+#include "common/notify/notification_bridge.h"
 
 #include "daemon/asr/backends/command_batch_backend.h"
 #include "daemon/asr/backends/command_streaming_backend.h"
@@ -16,8 +18,6 @@
 
 #include "config.h"
 #if VINPUT_ENABLE_LOCAL_ASR
-#include <utility>
-
 #include "common/registry/registry_i18n.h"
 
 #include "daemon/asr/backends/sherpa_offline_backend.h"
@@ -36,11 +36,11 @@ bool IsStreamingCommandProvider(const CommandAsrProvider& provider) {
 
 std::unique_ptr<AsrBackend>
 CreateLocalBackend(const CoreConfig& config, const LocalAsrProvider& provider, std::string* error,
-                   vinput::notify::NotificationBridge* notification_bridge) {
+                   vinput::notify::NotificationSink daemon_notification_sink) {
 #if !VINPUT_ENABLE_LOCAL_ASR
   (void)config;
   (void)provider;
-  (void)notification_bridge;
+  (void)daemon_notification_sink;
   if (error != nullptr) {
     *error = _("Local ASR support is disabled in this Lite build.");
   }
@@ -58,12 +58,12 @@ CreateLocalBackend(const CoreConfig& config, const LocalAsrProvider& provider, s
       context_result->info.backend.empty() ? "sherpa-offline" : context_result->info.backend;
   if (backend_id == "sherpa-offline") {
     return CreateSherpaOfflineBackend(config, provider, std::move(*context_result), error,
-                                      notification_bridge);
+                                      std::move(daemon_notification_sink));
   }
 
   if (backend_id == "sherpa-streaming") {
     return CreateSherpaStreamingBackend(provider, std::move(*context_result), error,
-                                        notification_bridge);
+                                        std::move(daemon_notification_sink));
   }
 
   if (error != nullptr) {
@@ -77,8 +77,10 @@ CreateLocalBackend(const CoreConfig& config, const LocalAsrProvider& provider, s
 
 } // namespace
 
-std::unique_ptr<AsrBackend> CreateBackend(const CoreConfig& config, std::string* error,
-                                          vinput::notify::NotificationBridge* notification_bridge) {
+std::unique_ptr<AsrBackend>
+CreateBackend(const CoreConfig& config, std::string* error,
+              vinput::notify::NotificationBridge* notification_bridge,
+              vinput::notify::NotificationSink daemon_notification_sink) {
   const CoreConfigView view(config);
   const AsrProvider* provider = view.ActiveAsrProvider();
   if (provider == nullptr) {
@@ -89,7 +91,7 @@ std::unique_ptr<AsrBackend> CreateBackend(const CoreConfig& config, std::string*
   }
 
   if (const auto* local = std::get_if<LocalAsrProvider>(provider)) {
-    return CreateLocalBackend(config, *local, error, notification_bridge);
+    return CreateLocalBackend(config, *local, error, std::move(daemon_notification_sink));
   }
   if (const auto* command = std::get_if<CommandAsrProvider>(provider)) {
     if (IsStreamingCommandProvider(*command)) {

@@ -3,7 +3,6 @@
 #include <fmt/printf.h>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 
 #include "common/asr/model_manager.h"
@@ -14,6 +13,8 @@
 #include "common/registry/registry_i18n.h"
 #include "common/utils/debug_log.h"
 #include "common/utils/expected.h"
+
+#include "daemon/notify/desktop_notification_sender.h"
 
 namespace vinput::daemon::asr {
 
@@ -48,25 +49,24 @@ vinput::Expected<LocalAsrModelContext> LoadLocalAsrModelContext(const CoreConfig
   return context;
 }
 
-void NotifyLocalAsrWarnings(std::string_view provider_id, std::span<const std::string> warnings,
-                            vinput::notify::NotificationBridge* notification_bridge) {
+void NotifyLocalAsrWarnings(std::span<const std::string> warnings,
+                            const vinput::notify::NotificationSink& notification_sink) {
   if (warnings.empty()) {
     return;
   }
-  const std::string title =
-      provider_id.empty() ? std::string{} : vinput::registry::LoadCachedTitle(provider_id);
   for (const std::string& warning : warnings) {
     VLOG_WARN("{}", warning);
-    if (notification_bridge != nullptr) {
-      notification_bridge->DeliverNotification(
-          provider_id, vinput::notify::Notification{
-                           .title = title,
-                           .body = warning,
-                           .level = vinput::notify::NotificationLevel::Warning,
-                           .is_structured = true,
-                       });
-    }
   }
+  if (!notification_sink) {
+    return;
+  }
+  const std::string body =
+      warnings.size() == 1
+          ? warnings.front()
+          : fmt::sprintf(_("%zu hotwords cannot be fully encoded by the current BPE vocabulary and "
+                           "will partially map to <unk>. Check daemon logs for details."),
+                         warnings.size());
+  notification_sink(vinput::daemon::notify::MakeDaemonWarningNotification(body));
 }
 
 } // namespace vinput::daemon::asr
