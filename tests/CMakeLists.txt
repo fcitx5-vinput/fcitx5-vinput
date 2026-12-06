@@ -4,11 +4,13 @@
 vinput_add_test(test_pulse_target LIBS pulse_device)
 
 # 1. Addon integration & modifier key tests
-vinput_add_test(modifier_key_tests LIBS addon_core ENV "XDG_CONFIG_HOME=/tmp/vinput_test_cfg")
 vinput_add_test(test_status_poll_gate)
 target_include_directories(test_status_poll_gate PRIVATE ${CMAKE_SOURCE_DIR}/src/addon)
 
-vinput_add_test(test_async_context_writer LIBS addon_core)
+if (VINPUT_BUILD_FCITX5_ADDON)
+  vinput_add_test(modifier_key_tests LIBS addon_core ENV "XDG_CONFIG_HOME=/tmp/vinput_test_cfg")
+  vinput_add_test(test_async_context_writer LIBS addon_core)
+endif ()
 
 # 1. Daemon core component tests (linked against daemon_core static library)
 vinput_add_test(test_interpolation LIBS daemon_core)

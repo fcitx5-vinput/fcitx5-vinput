@@ -4,10 +4,18 @@
 # Toolchain preferences (such as compiler selection, mold linker, or sccache/ccache) belong to
 # CMakePresets.json and the build environment, keeping project rules decoupled.
 
-# 1. C++ standard enforcement Override to C++20 after Fcitx5CompilerSettings (which may set an older
-#   standard)
+# 1. C++ standard enforcement
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if (POLICY CMP0063)
+  cmake_policy(SET CMP0063 NEW)
+endif ()
+
+if (POLICY CMP0067)
+  cmake_policy(SET CMP0067 NEW)
+endif ()
 
 # 1. Symbol visibility and dead-code stripping
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
@@ -15,6 +23,29 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 add_compile_options(-ffunction-sections -fdata-sections)
 add_link_options(-Wl,--gc-sections -Wl,--as-needed)
+
+if (NOT APPLE AND NOT EMSCRIPTEN)
+  set(CMAKE_SHARED_LINKER_FLAGS "-Wl,--no-undefined -Wl,--as-needed ${CMAKE_SHARED_LINKER_FLAGS}")
+  set(CMAKE_MODULE_LINKER_FLAGS "-Wl,--no-undefined -Wl,--as-needed ${CMAKE_MODULE_LINKER_FLAGS}")
+endif ()
+
+# 1. RPATH for non-system library install directories (e.g. Nix store prefixes)
+list(FIND CMAKE_PLATFORM_IMPLICIT_LINK_DIRECTORIES "${CMAKE_INSTALL_FULL_LIBDIR}"
+     _vinput_is_system_platform_libdir
+)
+list(FIND CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES "${CMAKE_INSTALL_FULL_LIBDIR}"
+     _vinput_is_system_cxx_libdir
+)
+if ("${_vinput_is_system_platform_libdir}" STREQUAL "-1" AND "${_vinput_is_system_cxx_libdir}"
+                                                            STREQUAL "-1"
+)
+  set(CMAKE_SKIP_BUILD_RPATH FALSE)
+  set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
+  set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
+  set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+endif ()
+unset(_vinput_is_system_platform_libdir)
+unset(_vinput_is_system_cxx_libdir)
 
 # 1. Interprocedural Optimization (IPO / LTO)
 include(CheckIPOSupported)
