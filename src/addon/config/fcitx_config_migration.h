@@ -8,7 +8,7 @@
 namespace vinput::addon {
 
 // Migrate Fcitx5's `vinput.conf` using Fcitx5's native RawConfig INI API.
-vinput::migration::AddonConfMigrationResult
+vinput::migration::AddonConfMigrationStatus
 MigrateFcitxAddonConfig(bool dry_run, const std::filesystem::path& conf_path,
                         std::string_view timestamp, vinput::migration::MigrationReport& report);
 

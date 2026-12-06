@@ -44,8 +44,7 @@ target_link_libraries(
 )
 
 if (TARGET fcitx_config_migration)
-  target_link_libraries(cli_lib PUBLIC fcitx_config_migration)
-  target_compile_definitions(cli_lib PRIVATE VINPUT_HAS_FCITX5_CONFIG_MIGRATION=1)
+  target_link_libraries(cli_lib PRIVATE fcitx_config_migration)
 endif ()
 
 add_executable(cli main.cpp)

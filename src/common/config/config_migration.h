@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -24,12 +25,14 @@ struct MigrationReport {
   std::string error;
 };
 
-struct AddonConfMigrationResult {
-  bool changed = false;
-  bool applied = false;
+enum class AddonConfMigrationStatus : std::uint8_t {
+  Unchanged,
+  Needed,
+  Applied,
+  Error,
 };
 
-using AddonConfMigrator = AddonConfMigrationResult (*)(bool dry_run,
+using AddonConfMigrator = AddonConfMigrationStatus (*)(bool dry_run,
                                                        const std::filesystem::path& conf_path,
                                                        std::string_view timestamp,
                                                        MigrationReport& report);

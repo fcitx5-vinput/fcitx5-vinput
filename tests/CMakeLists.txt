@@ -95,7 +95,6 @@ vinput_add_test(test_config_migration)
 target_compile_definitions(test_config_migration PRIVATE CMAKE_SOURCE_DIR_STR="${CMAKE_SOURCE_DIR}")
 if (TARGET fcitx_config_migration)
   target_link_libraries(test_config_migration PRIVATE fcitx_config_migration)
-  target_compile_definitions(test_config_migration PRIVATE VINPUT_HAS_FCITX5_CONFIG_MIGRATION=1)
 endif ()
 
 # 1. GUI utility tests (optional on Qt5/Qt6)

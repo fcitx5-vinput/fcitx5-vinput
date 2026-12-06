@@ -17,7 +17,7 @@ namespace vinput::addon {
 
 namespace {
 
-using vinput::migration::AddonConfMigrationResult;
+using vinput::migration::AddonConfMigrationStatus;
 using vinput::migration::MigrationChange;
 using vinput::migration::MigrationReport;
 
@@ -45,16 +45,13 @@ const std::vector<IniMigrationRule>& GetIniRules() {
 }
 
 bool HasOutdatedIniKeys(const fcitx::RawConfig& conf) {
-  static constexpr std::string_view kOutdatedKeys[] = {
-      "SceneMenuKey",
-      "AsrMenuKey",
-      "HoldActivationDelay",
-  };
+  const auto& rules = GetIniRules();
   bool found = false;
   conf.visitSubItems(
-      [&](const fcitx::RawConfig& node, const std::string& /*path*/) {
-        for (const auto key : kOutdatedKeys) {
-          if (node.name() == key) {
+      [&](const fcitx::RawConfig& node, const std::string& path) {
+        for (const auto& rule : rules) {
+          const bool has_slash = (rule.path.find('/') != std::string_view::npos);
+          if ((has_slash && path == rule.path) || (!has_slash && node.name() == rule.path)) {
             found = true;
             return false;
           }
@@ -189,41 +186,44 @@ bool SaveMigratedConf(const std::filesystem::path& real_conf_path, std::string_v
 
 } // namespace
 
-AddonConfMigrationResult MigrateFcitxAddonConfig(bool dry_run,
+AddonConfMigrationStatus MigrateFcitxAddonConfig(bool dry_run,
                                                  const std::filesystem::path& conf_path,
                                                  std::string_view timestamp,
                                                  MigrationReport& report) {
   std::filesystem::path real_conf_path;
   if (!vinput::file::ResolveSymlinkPath(conf_path, &real_conf_path, &report.error)) {
-    return {};
+    return AddonConfMigrationStatus::Error;
   }
 
   std::error_code ec;
   if (!std::filesystem::is_regular_file(real_conf_path, ec)) {
-    return {};
+    return AddonConfMigrationStatus::Unchanged;
   }
 
   auto read_res = vinput::file::ReadTextFile(real_conf_path);
   if (!read_res) {
     report.error = read_res.error();
-    return {};
+    return AddonConfMigrationStatus::Error;
   }
 
   fcitx::RawConfig conf_raw_config;
   fcitx::readAsIni(conf_raw_config, real_conf_path.string());
   if (!HasOutdatedIniKeys(conf_raw_config)) {
-    return {};
+    return AddonConfMigrationStatus::Unchanged;
   }
 
   const bool conf_changed = MigrateIniConfig(conf_raw_config, report.changes);
-  if (!conf_changed || dry_run) {
-    return {.changed = conf_changed, .applied = false};
+  if (!conf_changed) {
+    return AddonConfMigrationStatus::Unchanged;
+  }
+  if (dry_run) {
+    return AddonConfMigrationStatus::Needed;
   }
 
   if (!SaveMigratedConf(real_conf_path, *read_res, conf_raw_config, timestamp, report)) {
-    return {.changed = true, .applied = false};
+    return AddonConfMigrationStatus::Error;
   }
-  return {.changed = true, .applied = true};
+  return AddonConfMigrationStatus::Applied;
 }
 
 } // namespace vinput::addon

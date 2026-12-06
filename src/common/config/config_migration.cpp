@@ -567,6 +567,24 @@ void ResolveReportPaths(const std::filesystem::path& config_path,
   }
 }
 
+bool ApplyCoreJsonMigration(LoadedInputs& inputs, bool dry_run, std::string_view timestamp,
+                            MigrationReport& report, bool* out_changed) {
+  if (!inputs.config_exists || IsFastPathSatisfied(inputs, GetMaxRuleVersion())) {
+    return true;
+  }
+  const bool config_changed = MigrateJsonConfig(inputs.config_data, GetRules(), report.changes);
+  *out_changed = config_changed;
+  if (dry_run || !config_changed) {
+    return true;
+  }
+  report.needed = true;
+  if (!SaveMigratedConfig(inputs, inputs.config_data, timestamp, report)) {
+    report.applied = false;
+    return false;
+  }
+  return true;
+}
+
 } // namespace
 
 tl::expected<std::filesystem::path, std::string>
@@ -595,35 +613,26 @@ MigrationReport RunConfigMigration(bool dry_run, const std::filesystem::path& co
   if (!loaded_inputs.has_value()) {
     return report;
   }
-  auto& inputs = *loaded_inputs;
-
-  bool config_changed = false;
-  if (inputs.config_exists && !IsFastPathSatisfied(inputs, GetMaxRuleVersion())) {
-    config_changed = MigrateJsonConfig(inputs.config_data, GetRules(), report.changes);
-  }
 
   const std::string timestamp = dry_run ? std::string{} : GenerateTimestamp();
-  AddonConfMigrationResult addon_result;
-  if (addon_migrator != nullptr) {
-    addon_result = addon_migrator(dry_run, report.conf_file, timestamp, report);
-    if (!report.error.empty()) {
-      return report;
-    }
+  bool config_changed = false;
+  if (!ApplyCoreJsonMigration(*loaded_inputs, dry_run, timestamp, report, &config_changed)) {
+    return report;
   }
 
-  const bool has_changes = !report.changes.empty() || config_changed || addon_result.changed;
-  report.needed = has_changes;
-  if (!has_changes || dry_run) {
+  const auto addon_status = addon_migrator != nullptr
+                                ? addon_migrator(dry_run, report.conf_file, timestamp, report)
+                                : AddonConfMigrationStatus::Unchanged;
+  if (addon_status == AddonConfMigrationStatus::Error || !report.error.empty()) {
+    report.needed = report.needed || !report.changes.empty();
     report.applied = false;
     return report;
   }
 
-  if (config_changed && !SaveMigratedConfig(inputs, inputs.config_data, timestamp, report)) {
-    report.applied = addon_result.applied;
-    return report;
-  }
-
-  report.applied = config_changed || addon_result.applied;
+  const bool addon_changed = (addon_status != AddonConfMigrationStatus::Unchanged);
+  report.needed = !report.changes.empty() || config_changed || addon_changed;
+  report.applied =
+      !dry_run && (config_changed || addon_status == AddonConfMigrationStatus::Applied);
   return report;
 }
 

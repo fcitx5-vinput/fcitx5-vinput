@@ -11,7 +11,7 @@ set_target_properties(
 
 target_include_directories(fcitx_config_migration PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
-target_link_libraries(fcitx_config_migration PUBLIC config Fcitx5::Config)
+target_link_libraries(fcitx_config_migration PUBLIC config PRIVATE Fcitx5::Config)
 
 add_library(
   addon_core OBJECT config/vinput_config.cpp core/vinput.cpp core/context_writer.cpp

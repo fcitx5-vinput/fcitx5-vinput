@@ -10,14 +10,16 @@
 #include "common/json/json_access.h"
 #include "common/utils/file_utils.h"
 
-#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+#include "config.h"
+
+#if VINPUT_BUILD_FCITX5_ADDON
 #include "addon/config/fcitx_config_migration.h"
 #endif
 
 namespace {
 
 vinput::migration::AddonConfMigrator DefaultAddonMigrator() {
-#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+#if VINPUT_BUILD_FCITX5_ADDON
   return vinput::addon::MigrateFcitxAddonConfig;
 #else
   return nullptr;
@@ -142,7 +144,7 @@ void TestDryRunAndApply() {
   ExpectTrue(apply_report.needed, "Apply should report needed == true");
   ExpectTrue(apply_report.applied, "Apply should report applied == true");
   ExpectTrue(std::filesystem::exists(apply_report.config_backup), "Config backup should exist");
-#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+#if VINPUT_BUILD_FCITX5_ADDON
   ExpectTrue(std::filesystem::exists(apply_report.conf_backup), "Conf backup should exist");
 #endif
 
@@ -181,7 +183,7 @@ void TestDryRunAndApply() {
   ExpectEq(vinput::json::String(migrated_cfg, "version"), ">=2.5.0",
            "version stamped with >=2.5.0");
 
-#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+#if VINPUT_BUILD_FCITX5_ADDON
   std::string migrated_conf_str;
   auto r_conf = vinput::file::ReadTextFile(conf_path);
   ExpectTrue(r_conf.has_value(), r_conf ? "" : r_conf.error());
@@ -261,7 +263,7 @@ void TestDefaultTemplateFastPath() {
   ExpectTrue(!report.needed, "default-config.json dry-run should report needed == false");
 }
 
-#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+#if VINPUT_BUILD_FCITX5_ADDON
 void TestVersionConstraintAndCustomizationPreserved() {
   const auto tmp_dir = std::filesystem::temp_directory_path() / "vinput_test_mig_custom_preserved";
   std::filesystem::remove_all(tmp_dir);
@@ -464,7 +466,7 @@ int main() {
   TestDryRunAndApply();
   TestSymlinkPreservation();
   TestDefaultTemplateFastPath();
-#ifdef VINPUT_HAS_FCITX5_CONFIG_MIGRATION
+#if VINPUT_BUILD_FCITX5_ADDON
   TestVersionConstraintAndCustomizationPreserved();
   TestUndefinedFieldsAndIntegrityPreserved();
 #endif
