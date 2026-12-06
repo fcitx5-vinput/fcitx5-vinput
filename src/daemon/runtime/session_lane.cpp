@@ -881,7 +881,7 @@ void SessionLane::FinishCaptureAndSubmitOrDiscard() {
     if (attempt_.ime && deps_.event_sink != nullptr) {
       deps_.event_sink->OnNotification(vinput::daemon::notify::MakeDaemonWarningNotification(
           _("No audio signal captured (all samples are zero). Check your microphone or run "
-            "'vinput device list' to switch capture source.")));
+            "'vinput device list' and 'vinput device use' to switch capture source.")));
     }
   }
 
