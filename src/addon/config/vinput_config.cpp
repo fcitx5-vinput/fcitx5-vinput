@@ -1,4 +1,4 @@
-#include "common/config/vinput_config.h"
+#include "config/vinput_config.h"
 
 #include <fcitx-config/option.h>
 #include <fcitx-utils/i18n.h>

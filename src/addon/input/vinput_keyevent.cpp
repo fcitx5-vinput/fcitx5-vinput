@@ -21,12 +21,12 @@
 
 #include "common/config/core_config.h"
 #include "common/config/core_config_view.h"
-#include "common/config/vinput_config.h"
 #include "common/dbus/dbus_interface.h"
 #include "common/scene/postprocess_scene.h"
 #include "common/utils/debug_log.h"
 
 #include "clipboard_public.h"
+#include "config/vinput_config.h"
 #include "core/vinput.h"
 
 namespace {

@@ -24,12 +24,12 @@
 #include <vector>
 
 #include "common/asr/recognition_result.h"
-#include "common/config/vinput_config.h"
 #include "common/dbus/dbus_interface.h"
 #include "common/runtime/runtime_defaults.h"
 #include "common/scene/postprocess_scene.h"
 #include "common/utils/debug_log.h"
 
+#include "config/vinput_config.h"
 #include "core/vinput.h"
 #include "notifications_public.h"
 

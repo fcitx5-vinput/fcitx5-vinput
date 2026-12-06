@@ -29,10 +29,10 @@
 #include <vector>
 
 #include "common/asr/recognition_result.h"
-#include "common/config/vinput_config.h"
 #include "common/json/json_access.h"
 #include "common/utils/path_utils.h"
 
+#include "config/vinput_config.h"
 #include "core/vinput.h"
 #include "menu/palette_command.h"
 #include "scoped_xdg_config.h"
