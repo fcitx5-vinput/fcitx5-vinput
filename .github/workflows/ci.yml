@@ -137,8 +137,13 @@ jobs:
         include:
           - mode: full
             enable_local_asr: 'ON'
+            build_fcitx5_addon: 'ON'
           - mode: lite
             enable_local_asr: 'OFF'
+            build_fcitx5_addon: 'ON'
+          - mode: headless-lite
+            enable_local_asr: 'OFF'
+            build_fcitx5_addon: 'OFF'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -157,7 +162,12 @@ jobs:
           python3 -m json.tool notification.json >/dev/null
 
       - name: Install build dependencies
-        run: ./scripts/ci-install-build-deps.sh ubuntu24.04
+        run: |
+          if [ "${{ matrix.build_fcitx5_addon }}" = "OFF" ]; then
+            ./scripts/ci-install-build-deps.sh ubuntu24.04 --no-fcitx5
+          else
+            ./scripts/ci-install-build-deps.sh ubuntu24.04
+          fi
 
       - name: Check i18n
         run: python3 scripts/check-i18n.py
@@ -182,11 +192,37 @@ jobs:
           cmake --preset ci-clang-mold \
             -DVINPUT_ENABLE_WERROR=ON \
             -DVINPUT_ENABLE_LOCAL_ASR=${{ matrix.enable_local_asr }} \
+            -DVINPUT_BUILD_FCITX5_ADDON=${{ matrix.build_fcitx5_addon }} \
             -DVINPUT_PACKAGE_HOMEPAGE_URL="${{ github.server_url }}/${{ github.repository }}" \
             -DVINPUT_RUNTIME_MODE=bundled
 
       - name: Build all targets
         run: cmake --build --preset ci-clang-mold
+
+      - name: Verify Fcitx5 linkage isolation
+        run: |
+          check_no_fcitx5() {
+            local bin="$1"
+            if readelf -d "${bin}" | grep -qi 'fcitx'; then
+              echo "Unexpected direct Fcitx5 dependency in ${bin}:" >&2
+              readelf -d "${bin}" | grep -i 'fcitx' >&2
+              exit 1
+            fi
+            if ldd "${bin}" | grep -qi 'fcitx'; then
+              echo "Unexpected transitive Fcitx5 dependency in ${bin}:" >&2
+              ldd "${bin}" | grep -i 'fcitx' >&2
+              exit 1
+            fi
+          }
+          check_no_fcitx5 build/src/daemon/vinput-daemon
+          check_no_fcitx5 build/src/gui/vinput-gui
+          if [ "${{ matrix.build_fcitx5_addon }}" = "OFF" ]; then
+            check_no_fcitx5 build/src/cli/vinput
+            if [ -e build/src/addon/fcitx5-vinput.so ]; then
+              echo "Unexpected addon binary built when VINPUT_BUILD_FCITX5_ADDON=OFF" >&2
+              exit 1
+            fi
+          fi
 
       - name: Run unit test suite
         run: ctest --test-dir build --output-on-failure --timeout 60

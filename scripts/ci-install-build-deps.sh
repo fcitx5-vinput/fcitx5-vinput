@@ -1,12 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 <ubuntu24.04|debian12|debian11|fedora43|opensuse-leap|archlinux>" >&2
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+  echo "usage: $0 <ubuntu24.04|debian12|debian11|fedora43|opensuse-leap|archlinux> [--no-fcitx5]" >&2
   exit 1
 fi
 
 target=$1
+install_fcitx5=true
+if [[ $# -eq 2 ]]; then
+  if [[ "$2" == "--no-fcitx5" && "${target}" == "ubuntu24.04" ]]; then
+    install_fcitx5=false
+  else
+    echo "usage: $0 <ubuntu24.04|debian12|debian11|fedora43|opensuse-leap|archlinux> [--no-fcitx5]" >&2
+    exit 1
+  fi
+fi
 sudo_cmd=()
 if [[ ${EUID} -ne 0 ]]; then
   sudo_cmd=(sudo)
@@ -30,7 +39,14 @@ readonly qt5_apt_packages=(
   qttools5-dev-tools
 )
 
-readonly ubuntu_apt_packages=(
+readonly fcitx5_apt_packages=(
+  libfcitx5core-dev
+  libfcitx5config-dev
+  libfcitx5utils-dev
+  fcitx5-modules-dev
+)
+
+ubuntu_apt_packages=(
   binutils
   bzip2
   ca-certificates
@@ -56,12 +72,11 @@ readonly ubuntu_apt_packages=(
   libarchive-dev
   libpulse-dev
   libsystemd-dev
-  libfcitx5core-dev
-  libfcitx5config-dev
-  libfcitx5utils-dev
-  fcitx5-modules-dev
   "${qt6_apt_packages[@]}"
 )
+if [[ "${install_fcitx5}" == "true" ]]; then
+  ubuntu_apt_packages+=("${fcitx5_apt_packages[@]}")
+fi
 
 install_qt_apt() {
   "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y \
