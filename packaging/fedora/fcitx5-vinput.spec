@@ -44,7 +44,7 @@ BuildRequires:  pkgconfig(libarchive)
 BuildRequires:  pkgconfig(libpulse)
 BuildRequires:  pkgconfig(libsystemd)
 
-Requires:       fcitx5
+Requires:       fcitx5 >= 5.0.5
 Requires:       systemd
 Requires:       qt6-qtbase
 Recommends:     pulseaudio-daemon

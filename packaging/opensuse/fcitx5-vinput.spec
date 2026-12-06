@@ -44,7 +44,7 @@ BuildRequires:  systemd-devel
 BuildRequires:  lapack-devel
 BuildRequires:  openblas-common-devel
 
-Requires:       fcitx5
+Requires:       fcitx5 >= 5.0.5
 Requires:       systemd
 Recommends:     (pipewire-pulseaudio or pulseaudio)
 Recommends:     libopus0
