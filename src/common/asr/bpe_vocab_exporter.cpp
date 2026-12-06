@@ -504,10 +504,9 @@ bool BpeVocabIndex::CanSegmentWord(std::string_view word) const {
 
 bool BpeVocabIndex::ContainsPiece(std::string_view piece) const noexcept {
   const auto it =
-      std::lower_bound(entries.begin(), entries.end(), piece,
-                       [](const SentencePieceRecord& rec, std::string_view target) noexcept {
-                         return std::string_view(rec.piece) < target;
-                       });
+      std::ranges::lower_bound(entries, piece, {}, [](const SentencePieceRecord& rec) noexcept {
+        return std::string_view(rec.piece);
+      });
   return it != entries.end() && it->piece == piece;
 }
 
@@ -535,16 +534,9 @@ Expected<BpeVocabIndex> LoadBpeVocabIndex(const std::filesystem::path& vocab_pat
   if (!res) {
     return UnexpectedError(res.error());
   }
-  std::stable_sort(index.entries.begin(), index.entries.end(),
-                   [](const SentencePieceRecord& lhs, const SentencePieceRecord& rhs) noexcept {
-                     return std::string_view(lhs.piece) < std::string_view(rhs.piece);
-                   });
-  index.entries.erase(
-      std::unique(index.entries.begin(), index.entries.end(),
-                  [](const SentencePieceRecord& lhs, const SentencePieceRecord& rhs) noexcept {
-                    return lhs.piece == rhs.piece;
-                  }),
-      index.entries.end());
+  std::ranges::stable_sort(index.entries, {}, &SentencePieceRecord::piece);
+  const auto duplicate_tail = std::ranges::unique(index.entries, {}, &SentencePieceRecord::piece);
+  index.entries.erase(duplicate_tail.begin(), duplicate_tail.end());
   return index;
 }
 
