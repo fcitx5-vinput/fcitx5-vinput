@@ -206,7 +206,7 @@ void TestJournalctlLogsDisablesPager() {
   const char* prev_path_raw = std::getenv("PATH");
   const std::string prev_path = prev_path_raw != nullptr ? prev_path_raw : "";
   const bool had_path = prev_path_raw != nullptr;
-  const auto restore_path = vinput::MakeScopeGuard([&]() {
+  const auto restore_path = vinput::MakeScopeExit([&]() {
     if (had_path) {
       ::setenv("PATH", prev_path.c_str(), 1);
     } else {
