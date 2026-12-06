@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "common/utils/file_utils.h"
+#include "common/utils/sandbox.h"
 #include "common/utils/scope_guard.h"
 
 #include "cli/action.h"
@@ -188,6 +189,9 @@ void TestListenRemoved() {
 }
 
 void TestJournalctlLogsDisablesPager() {
+  if (vinput::sandbox::IsInSandbox()) {
+    return;
+  }
   namespace fs = std::filesystem;
   const auto temp_dir = vinput::file::ScopedTempDir::Create();
   TEST_ASSERT(temp_dir != nullptr);
