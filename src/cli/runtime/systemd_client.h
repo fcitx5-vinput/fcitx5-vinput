@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace vinput::cli {
 
@@ -12,6 +13,8 @@ struct DaemonControlResult {
   [[nodiscard]] bool ok() const { return exit_code == 0; }
 };
 
+std::vector<std::string> BuildJournalctlCommand(bool follow, int lines,
+                                                const std::string& level = {});
 int SystemctlStop();
 int JournalctlLogs(bool follow, int lines, const std::string& level = {});
 std::string JournalctlLogsText(int lines);

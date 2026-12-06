@@ -1,4 +1,5 @@
 #include <CLI/CLI.hpp>
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -7,6 +8,7 @@
 #include "cli/action.h"
 #include "cli/config/register.h"
 #include "cli/control/register.h"
+#include "cli/runtime/systemd_client.h"
 
 namespace {
 
@@ -181,6 +183,20 @@ void TestListenRemoved() {
   TEST_ASSERT(!ParseArgs({"listen"}).success);
 }
 
+void TestBuildJournalctlCommandDisablesPager() {
+  const auto basic = vinput::cli::BuildJournalctlCommand(false, 100);
+  TEST_ASSERT(std::ranges::find(basic, "--no-pager") != basic.end());
+  TEST_ASSERT(std::ranges::find(basic, "-n") != basic.end());
+  TEST_ASSERT(std::ranges::find(basic, "100") != basic.end());
+  TEST_ASSERT(std::ranges::find(basic, "-f") == basic.end());
+
+  const auto followed = vinput::cli::BuildJournalctlCommand(true, 50, "warn");
+  TEST_ASSERT(std::ranges::find(followed, "--no-pager") != followed.end());
+  TEST_ASSERT(std::ranges::find(followed, "-f") != followed.end());
+  TEST_ASSERT(std::ranges::find(followed, "-p") != followed.end());
+  TEST_ASSERT(std::ranges::find(followed, "warning") != followed.end());
+}
+
 } // namespace
 
 int main() {
@@ -193,6 +209,7 @@ int main() {
   TestTriggerSubcommandsAndAliases();
   TestReceiverSubcommandsAndAliases();
   TestListenRemoved();
+  TestBuildJournalctlCommandDisablesPager();
   std::cout << "All CLI command tests passed successfully.\n";
   return 0;
 }
