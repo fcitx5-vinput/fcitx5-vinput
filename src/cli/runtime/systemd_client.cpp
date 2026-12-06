@@ -38,9 +38,9 @@ constexpr std::string_view MapJournalctlPriority(std::string_view level) {
 std::vector<std::string> BuildJournalctlCommand(bool follow, int lines,
                                                 const std::string& level = {}) {
   auto args = vinput::sandbox::DaemonLogFilter();
-  const std::string lines_str = std::to_string(lines);
+  args.emplace_back("--no-pager");
   args.emplace_back("-n");
-  args.push_back(lines_str);
+  args.push_back(std::to_string(lines));
   if (follow) {
     args.emplace_back("-f");
   }
