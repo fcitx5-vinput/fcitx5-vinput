@@ -839,7 +839,8 @@ void TestAllZeroCaptureWarningNotification() {
               return std::make_unique<ScriptedSession>(session_state);
             },
         .run_postprocess =
-            [](const PostprocessRequest& req, const CoreConfig&, const std::atomic<bool>*) {
+            [](const PostprocessRequest& req, const CoreConfig&, const std::function<void()>&,
+               const std::atomic<bool>*) {
               RecognitionPipelineResult res;
               res.payload.commitText = req.text;
               return res;
