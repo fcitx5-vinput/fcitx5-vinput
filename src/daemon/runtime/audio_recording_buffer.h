@@ -53,13 +53,20 @@ public:
   // so callers can inspect total utterance duration for logging or guards.
   [[nodiscard]] std::size_t TotalSampleCount() const noexcept;
 
+  // Returns true if any raw PCM sample ingested since the last Reset()/Clear()
+  // was non-zero. Used to detect completely silent/dead capture streams.
+  [[nodiscard]] bool HasNonZeroSample() const noexcept;
+
   // Clears all internal buffers, gain, and counters back to default idle state.
   void Clear() noexcept;
 
 private:
+  void TrackNonZeroSamples(std::span<const int16_t> pcm) noexcept;
+
   float gain_ = 1.0F;
   bool is_buffered_ = false;
   bool is_activated_ = false;
+  bool has_non_zero_sample_ = false;
   std::vector<int16_t> startup_pcm_;
   std::vector<int16_t> buffered_pcm_;
   std::vector<int16_t> streaming_pcm_;

@@ -1,5 +1,6 @@
 #include "daemon/runtime/audio_recording_buffer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -15,6 +16,7 @@ void AudioRecordingBuffer::Reset(float gain) {
   gain_ = gain;
   is_buffered_ = false;
   is_activated_ = false;
+  has_non_zero_sample_ = false;
   startup_pcm_.clear();
   buffered_pcm_.clear();
   streaming_pcm_.clear();
@@ -38,6 +40,7 @@ void AudioRecordingBuffer::AppendStartup(std::span<const int16_t> pcm) {
     Append(pcm);
     return;
   }
+  TrackNonZeroSamples(pcm);
   startup_pcm_.insert(startup_pcm_.end(), pcm.begin(), pcm.end());
   total_samples_ += pcm.size();
 }
@@ -72,6 +75,7 @@ bool AudioRecordingBuffer::AppendAndDetectSpeech(std::span<const int16_t> pcm) {
   }
 
   total_samples_ += pcm.size();
+  TrackNonZeroSamples(pcm);
 
   auto& target = is_buffered_ ? buffered_pcm_ : streaming_pcm_;
   const std::size_t old_size = target.size();
@@ -130,10 +134,23 @@ std::size_t AudioRecordingBuffer::TotalSampleCount() const noexcept {
   return total_samples_;
 }
 
+bool AudioRecordingBuffer::HasNonZeroSample() const noexcept {
+  return has_non_zero_sample_;
+}
+
+void AudioRecordingBuffer::TrackNonZeroSamples(std::span<const int16_t> pcm) noexcept {
+  if (has_non_zero_sample_) {
+    return;
+  }
+  has_non_zero_sample_ =
+      std::ranges::any_of(pcm, [](int16_t sample) noexcept { return sample != 0; });
+}
+
 void AudioRecordingBuffer::Clear() noexcept {
   gain_ = 1.0F;
   is_buffered_ = false;
   is_activated_ = false;
+  has_non_zero_sample_ = false;
   startup_pcm_.clear();
   buffered_pcm_.clear();
   streaming_pcm_.clear();
