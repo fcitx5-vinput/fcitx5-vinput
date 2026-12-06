@@ -144,7 +144,7 @@ Download the package for your system from [GitHub Releases](https://github.com/f
 
 ### Minimum Support Baseline & Build from Source
 
-- **Minimum runtime baseline:** `glibc 2.31+` (`GLIBCXX_3.4.28+`), `PulseAudio` or `pipewire-pulse` (via `libpulse`), `Fcitx5 5.0.5+`, `Qt 5.12+` or `Qt 6.x`
+- **Minimum runtime baseline:** `glibc 2.31+` (`GLIBCXX_3.4.28+`), `PulseAudio` or `pipewire-pulse` (via `libpulse`), `Fcitx5 5.0.5+`, `Qt 5.12+` or `Qt 6.x`. Legacy systems that default to Fcitx4 or an outdated Fcitx5 snapshot (such as Kylin V10 SP1, which ships `0.0~git20200128`) require upgrading to `Fcitx5 >= 5.0.5` (for example from Debian 11 / bullseye); Fcitx4 is not supported.
 - **Build dependencies:** `cmake`, `fcitx5 (>= 5.0.5)`, `libpulse`, `libcurl`, `libarchive`, `libsystemd`, `Qt 5 (>= 5.12)` or `Qt 6` (default `auto` prefers Qt 6 and falls back to Qt 5; override with `-DVINPUT_QT_MAJOR=6|5`)
 
 ```bash

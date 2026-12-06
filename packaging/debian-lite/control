@@ -25,7 +25,7 @@ Homepage: https://github.com/fcitx5-vinput/fcitx5-vinput
 
 Package: fcitx5-vinput-lite
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5
+Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5 (>= 5.0.5)
 Provides: fcitx5-vinput (= ${binary:Version})
 Conflicts: fcitx5-vinput
 Recommends: pulseaudio | pipewire-pulse, libopus0
