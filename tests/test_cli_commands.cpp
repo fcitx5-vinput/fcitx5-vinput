@@ -1,9 +1,12 @@
 #include <CLI/CLI.hpp>
-#include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
+
+#include "common/utils/file_utils.h"
+#include "common/utils/scope_guard.h"
 
 #include "cli/action.h"
 #include "cli/config/register.h"
@@ -183,18 +186,47 @@ void TestListenRemoved() {
   TEST_ASSERT(!ParseArgs({"listen"}).success);
 }
 
-void TestBuildJournalctlCommandDisablesPager() {
-  const auto basic = vinput::cli::BuildJournalctlCommand(false, 100);
-  TEST_ASSERT(std::ranges::find(basic, "--no-pager") != basic.end());
-  TEST_ASSERT(std::ranges::find(basic, "-n") != basic.end());
-  TEST_ASSERT(std::ranges::find(basic, "100") != basic.end());
-  TEST_ASSERT(std::ranges::find(basic, "-f") == basic.end());
+void TestJournalctlLogsDisablesPager() {
+  namespace fs = std::filesystem;
+  const auto temp_dir = vinput::file::ScopedTempDir::Create();
+  TEST_ASSERT(temp_dir != nullptr);
 
-  const auto followed = vinput::cli::BuildJournalctlCommand(true, 50, "warn");
-  TEST_ASSERT(std::ranges::find(followed, "--no-pager") != followed.end());
-  TEST_ASSERT(std::ranges::find(followed, "-f") != followed.end());
-  TEST_ASSERT(std::ranges::find(followed, "-p") != followed.end());
-  TEST_ASSERT(std::ranges::find(followed, "warning") != followed.end());
+  const fs::path args_file = temp_dir->Path() / "captured_args.txt";
+  const fs::path stub_journalctl = temp_dir->Path() / "journalctl";
+  const std::string script = "#!/bin/sh\n"
+                             "printf '%s\\n' \"$*\" > \"" +
+                             args_file.string() +
+                             "\"\n"
+                             "printf '%s\\n' \"$*\"\n";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(stub_journalctl, script).has_value());
+  fs::permissions(stub_journalctl, fs::perms::owner_all | fs::perms::group_read |
+                                       fs::perms::group_exec | fs::perms::others_read |
+                                       fs::perms::others_exec);
+
+  const char* prev_path_raw = std::getenv("PATH");
+  const std::string prev_path = prev_path_raw != nullptr ? prev_path_raw : "";
+  const bool had_path = prev_path_raw != nullptr;
+  const auto restore_path = vinput::MakeScopeGuard([&]() {
+    if (had_path) {
+      ::setenv("PATH", prev_path.c_str(), 1);
+    } else {
+      ::unsetenv("PATH");
+    }
+  });
+  const std::string test_path =
+      prev_path.empty() ? temp_dir->Path().string() : temp_dir->Path().string() + ":" + prev_path;
+  TEST_ASSERT(::setenv("PATH", test_path.c_str(), 1) == 0);
+
+  const std::string text = vinput::cli::JournalctlLogsText(42);
+  TEST_ASSERT(text.find("--no-pager") != std::string::npos);
+  TEST_ASSERT(text.find("-n 42") != std::string::npos);
+
+  TEST_ASSERT(vinput::cli::JournalctlLogs(true, 50, "warn") == 0);
+  const auto recorded = vinput::file::ReadTextFile(args_file);
+  TEST_ASSERT(recorded.has_value());
+  TEST_ASSERT(recorded->find("--no-pager") != std::string::npos);
+  TEST_ASSERT(recorded->find("-f") != std::string::npos);
+  TEST_ASSERT(recorded->find("-p warning") != std::string::npos);
 }
 
 } // namespace
@@ -209,7 +241,7 @@ int main() {
   TestTriggerSubcommandsAndAliases();
   TestReceiverSubcommandsAndAliases();
   TestListenRemoved();
-  TestBuildJournalctlCommandDisablesPager();
+  TestJournalctlLogsDisablesPager();
   std::cout << "All CLI command tests passed successfully.\n";
   return 0;
 }

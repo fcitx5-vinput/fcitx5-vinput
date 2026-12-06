@@ -35,6 +35,22 @@ constexpr std::string_view MapJournalctlPriority(std::string_view level) {
   return level;
 }
 
+std::vector<std::string> BuildJournalctlCommand(bool follow, int lines,
+                                                const std::string& level = {}) {
+  auto args = vinput::sandbox::DaemonLogFilter();
+  args.emplace_back("--no-pager");
+  args.emplace_back("-n");
+  args.push_back(std::to_string(lines));
+  if (follow) {
+    args.emplace_back("-f");
+  }
+  if (!level.empty()) {
+    args.emplace_back("-p");
+    args.emplace_back(MapJournalctlPriority(level));
+  }
+  return args;
+}
+
 int RunCommand(const std::vector<std::string>& args);
 
 std::string BuildFailureMessage(const char* fmt, int exit_code) {
@@ -90,21 +106,6 @@ int RunCommandCapture(const std::vector<std::string>& args, std::string* output)
 }
 
 } // namespace
-
-std::vector<std::string> BuildJournalctlCommand(bool follow, int lines, const std::string& level) {
-  auto args = vinput::sandbox::DaemonLogFilter();
-  args.emplace_back("--no-pager");
-  args.emplace_back("-n");
-  args.push_back(std::to_string(lines));
-  if (follow) {
-    args.emplace_back("-f");
-  }
-  if (!level.empty()) {
-    args.emplace_back("-p");
-    args.emplace_back(MapJournalctlPriority(level));
-  }
-  return args;
-}
 
 int SystemctlStop() {
   return RunCommand(
