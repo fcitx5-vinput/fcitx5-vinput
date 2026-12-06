@@ -144,7 +144,7 @@ flatpak kill org.fcitx.Fcitx5
 
 ### 最低支持基线与源码构建
 
-- **最低运行基线：** `glibc 2.31+`（`GLIBCXX_3.4.28+`）、`PulseAudio` 或 `pipewire-pulse`（通过 `libpulse` 接入）、`Fcitx5 5.0.5+`、`Qt 5.12+` 或 `Qt 6.x`
+- **最低运行基线：** `glibc 2.31+`（`GLIBCXX_3.4.28+`）、`PulseAudio` 或 `pipewire-pulse`（通过 `libpulse` 接入）、`Fcitx5 5.0.5+`、`Qt 5.12+` 或 `Qt 6.x`。若发行版默认使用 Fcitx4 或过旧的 Fcitx5 快照（如银河麒麟 V10 SP1 默认源自带 `0.0~git20200128`），需先安装 `Fcitx5 >= 5.0.5`（例如从 Debian 11 / bullseye 源引入）；不支持 Fcitx4。
 - **构建依赖：** `cmake`、`fcitx5 (>= 5.0.5)`、`libpulse`、`libcurl`、`libarchive`、`libsystemd`、`Qt 5 (>= 5.12)` 或 `Qt 6`（默认 `auto` 优先 Qt 6，未找到时回退 Qt 5；可用 `-DVINPUT_QT_MAJOR=6|5` 指定）
 
 ```bash
