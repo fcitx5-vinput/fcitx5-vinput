@@ -403,27 +403,67 @@ struct DpStep {
   bool matched{false};
 };
 
-// Mirrors simple-sentencepiece v0.7 CalcDp at byte position `pos`: picks the
-// highest-scoring outgoing piece (ties prefer the longer piece) and falls back
-// to score 0.0 + unmatched when no piece starts at `pos`.
-DpStep BestDpStepAt(std::string_view norm, std::size_t pos, const BpeVocabIndex& index,
-                    const std::vector<DpStep>& route) {
+struct IndexRange {
+  std::size_t lo{0};
+  std::size_t hi{0};
+};
+
+// Narrows `[range.lo, range.hi)` (where every entry already matches `depth`
+// leading bytes and has `piece.size() > depth`) to entries whose `depth`-th
+// byte equals `target`. Returns an empty range when no piece shares the prefix.
+IndexRange NarrowPrefixRange(std::span<const SentencePieceRecord> entries, IndexRange range,
+                             std::size_t depth, unsigned char target) noexcept {
+  const auto base = entries.begin();
+  const auto first = std::partition_point(
+      base + static_cast<std::ptrdiff_t>(range.lo), base + static_cast<std::ptrdiff_t>(range.hi),
+      [depth, target](const SentencePieceRecord& rec) noexcept {
+        return static_cast<unsigned char>(rec.piece[depth]) < target;
+      });
+  if (first == base + static_cast<std::ptrdiff_t>(range.hi) ||
+      static_cast<unsigned char>(first->piece[depth]) != target) {
+    return {};
+  }
+  const auto last =
+      std::partition_point(first + 1, base + static_cast<std::ptrdiff_t>(range.hi),
+                           [depth, target](const SentencePieceRecord& rec) noexcept {
+                             return static_cast<unsigned char>(rec.piece[depth]) == target;
+                           });
+  return IndexRange{
+      .lo = static_cast<std::size_t>(first - base),
+      .hi = static_cast<std::size_t>(last - base),
+  };
+}
+
+// Mirrors simple-sentencepiece v0.7 CalcDp at byte position `pos`: walks the
+// sorted vocabulary by prefix (stopping as soon as no piece shares the prefix),
+// picks the highest-scoring outgoing piece (ties keep the shorter piece), and
+// falls back to score 0.0 + unmatched when no piece starts at `pos`.
+DpStep BestDpStepAt(std::string_view norm, std::size_t pos,
+                    std::span<const SentencePieceRecord> entries,
+                    const std::vector<DpStep>& route) noexcept {
   float max_score = -std::numeric_limits<float>::infinity();
   std::size_t best_next = 0;
   bool matched = false;
-  const std::size_t max_len = std::min(index.max_piece_bytes, norm.size() - pos);
-  for (std::size_t len = 1; len <= max_len; ++len) {
-    const auto it = index.pieces.find(norm.substr(pos, len));
-    if (it == index.pieces.end()) {
-      continue;
+
+  IndexRange range{.lo = 0, .hi = entries.size()};
+  for (std::size_t depth = 0; range.lo < range.hi && pos + depth < norm.size(); ++depth) {
+    const auto target = static_cast<unsigned char>(norm[pos + depth]);
+    range = NarrowPrefixRange(entries, range, depth, target);
+    if (range.lo == range.hi) {
+      break;
     }
-    const float candidate = it->second + route[pos + len].score;
-    if (!matched || candidate >= max_score) {
-      max_score = candidate;
-      best_next = pos + len;
-      matched = true;
+    const std::size_t len = depth + 1;
+    if (entries[range.lo].piece.size() == len) {
+      const float candidate = entries[range.lo].score + route[pos + len].score;
+      if (!matched || candidate > max_score) {
+        max_score = candidate;
+        best_next = pos + len;
+        matched = true;
+      }
+      ++range.lo;
     }
   }
+
   if (!matched) {
     return DpStep{.score = 0.0F, .next = 0, .matched = false};
   }
@@ -436,7 +476,7 @@ bool BpeVocabIndex::CanSegmentWord(std::string_view word) const {
   if (word.empty() || has_byte_fallback) {
     return true;
   }
-  if (pieces.empty() || max_piece_bytes == 0) {
+  if (entries.empty()) {
     return false;
   }
 
@@ -449,7 +489,7 @@ bool BpeVocabIndex::CanSegmentWord(std::string_view word) const {
   std::vector<DpStep> route(norm.size() + 1);
   route[norm.size()] = DpStep{.score = 0.0F, .next = norm.size(), .matched = true};
   for (std::size_t pos = norm.size(); pos-- > 0;) {
-    route[pos] = BestDpStepAt(norm_view, pos, *this, route);
+    route[pos] = BestDpStepAt(norm_view, pos, entries, route);
   }
 
   std::size_t pos = 0;
@@ -463,17 +503,22 @@ bool BpeVocabIndex::CanSegmentWord(std::string_view word) const {
 }
 
 bool BpeVocabIndex::ContainsPiece(std::string_view piece) const noexcept {
-  return pieces.contains(piece);
+  const auto it =
+      std::lower_bound(entries.begin(), entries.end(), piece,
+                       [](const SentencePieceRecord& rec, std::string_view target) noexcept {
+                         return std::string_view(rec.piece) < target;
+                       });
+  return it != entries.end() && it->piece == piece;
 }
 
 bool BpeVocabIndex::IsWordBoundaryOnlyChar(std::string_view utf8_char) const noexcept {
-  if (utf8_char.empty() || utf8_char.size() > 4 || pieces.contains(utf8_char)) {
+  if (utf8_char.empty() || utf8_char.size() > 4 || ContainsPiece(utf8_char)) {
     return false;
   }
   std::array<char, kWordBoundary.size() + 4> buf{};
   std::memcpy(buf.data(), kWordBoundary.data(), kWordBoundary.size());
   std::memcpy(buf.data() + kWordBoundary.size(), utf8_char.data(), utf8_char.size());
-  return pieces.contains(std::string_view(buf.data(), kWordBoundary.size() + utf8_char.size()));
+  return ContainsPiece(std::string_view(buf.data(), kWordBoundary.size() + utf8_char.size()));
 }
 
 Expected<BpeVocabIndex> LoadBpeVocabIndex(const std::filesystem::path& vocab_path) {
@@ -485,12 +530,21 @@ Expected<BpeVocabIndex> LoadBpeVocabIndex(const std::filesystem::path& vocab_pat
         if (IsSpecialControlPiece(piece)) {
           return;
         }
-        index.max_piece_bytes = std::max(index.max_piece_bytes, piece.size());
-        index.pieces.try_emplace(std::string(piece), score);
+        index.entries.push_back(SentencePieceRecord{.piece = std::string(piece), .score = score});
       });
   if (!res) {
     return UnexpectedError(res.error());
   }
+  std::stable_sort(index.entries.begin(), index.entries.end(),
+                   [](const SentencePieceRecord& lhs, const SentencePieceRecord& rhs) noexcept {
+                     return std::string_view(lhs.piece) < std::string_view(rhs.piece);
+                   });
+  index.entries.erase(
+      std::unique(index.entries.begin(), index.entries.end(),
+                  [](const SentencePieceRecord& lhs, const SentencePieceRecord& rhs) noexcept {
+                    return lhs.piece == rhs.piece;
+                  }),
+      index.entries.end());
   return index;
 }
 

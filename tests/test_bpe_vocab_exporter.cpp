@@ -398,6 +398,42 @@ void TestLoadBpeVocabIndexAndSegmentation() {
   fs::remove_all(tmp_dir);
 }
 
+void TestBpeDpTieBreakingAndPrefixPruning() {
+  const auto tmp_dir = fs::temp_directory_path() / "vinput_test_bpe_ties";
+  fs::create_directories(tmp_dir);
+
+  // Equal-score tie at pos 0: ▁会 (-1) + 话音 (-2) = -3 ties with ▁会话 (-3) + unmatched 音 (0).
+  // simple-sentencepiece v0.7 keeps the shorter piece on ties, so "会话音" segments cleanly.
+  const auto tie_vocab = tmp_dir / "tie.vocab";
+  {
+    std::ofstream ofs(tie_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\t-1.0\n";             // ▁会
+    ofs << "\xe8\xaf\x9d\xe9\x9f\xb3\t-2.0\n";             // 话音
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-3.0\n"; // ▁会话
+  }
+  auto tie_res = vinput::asr::LoadBpeVocabIndex(tie_vocab);
+  TEST_ASSERT(tie_res.has_value());
+  TEST_ASSERT(tie_res->CanSegmentWord("\xe4\xbc\x9a\xe8\xaf\x9d\xe9\x9f\xb3")); // 会话音
+
+  // Prefix pruning: a 32 KiB piece in the vocab must not trigger quadratic/cubic scans
+  // when checking a mismatched 32 KiB word.
+  const auto long_vocab = tmp_dir / "long_piece.vocab";
+  const std::string long_a(32765, 'a');
+  const std::string long_b(32765, 'b');
+  {
+    std::ofstream ofs(long_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "\xe2\x96\x81" << long_a << "\t-1.0\n";
+  }
+  auto long_res = vinput::asr::LoadBpeVocabIndex(long_vocab);
+  TEST_ASSERT(long_res.has_value());
+  TEST_ASSERT(long_res->CanSegmentWord(long_a));
+  TEST_ASSERT(!long_res->CanSegmentWord(long_b));
+
+  fs::remove_all(tmp_dir);
+}
+
 } // namespace
 
 int main() {
@@ -406,5 +442,6 @@ int main() {
   TestValidateBpeVocabulary();
   TestExportSentencePieceVocabularyEndToEnd();
   TestLoadBpeVocabIndexAndSegmentation();
+  TestBpeDpTieBreakingAndPrefixPruning();
   return 0;
 }

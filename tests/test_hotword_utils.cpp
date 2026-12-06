@@ -552,6 +552,37 @@ void TestBpeHotwordAdaptationAndWarnings() {
   TEST_ASSERT(missing_vocab_res.error().find("requires model.bpe_vocab") != std::string::npos);
 }
 
+void TestBpeHotwordShorterTiePreservesValidWord() {
+  using namespace vinput::daemon::asr;
+
+  auto temp_dir = vinput::file::ScopedTempDir::Create();
+  TEST_ASSERT(temp_dir != nullptr);
+
+  // "会话音" is fully encodable via ▁会 (-1) + 话音 (-2) = -3, which ties with ▁会话 (-3) + 0.
+  // AdaptBpeWord must preserve "会话音" intact rather than splitting it into "会 话音" (<unk>).
+  const auto tie_vocab = temp_dir->Path() / "tie_bpe.vocab";
+  TEST_ASSERT(
+      vinput::file::AtomicWriteTextFile(tie_vocab,
+                                        "<unk>\t0\n"
+                                        "\xe2\x96\x81\xe4\xbc\x9a\t-1.0\n"             // ▁会
+                                        "\xe8\xaf\x9d\xe9\x9f\xb3\t-2.0\n"             // 话音
+                                        "\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-3.0\n" // ▁会话
+                                        )
+          .has_value());
+  const auto tie_hw = temp_dir->Path() / "tie_hw.txt";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(tie_hw, "\xe4\xbc\x9a\xe8\xaf\x9d\xe9\x9f\xb3:3\n")
+                  .has_value());
+
+  ModelInfo info;
+  info.model_config["modeling_unit"] = "bpe";
+  info.files["bpe_vocab"] = tie_vocab.string();
+
+  auto res = LoadTransducerHotwordsForModel(info, tie_hw.string());
+  TEST_ASSERT(res.has_value());
+  TEST_ASSERT(res->warnings.empty());
+  TEST_ASSERT(res->hotwords == "\xe4\xbc\x9a\xe8\xaf\x9d\xe9\x9f\xb3 :3\n");
+}
+
 } // namespace
 
 int main() {
@@ -564,6 +595,7 @@ int main() {
   TestFileSizeLimit();
   TestValidateTransducerHotwordAssets();
   TestBpeHotwordAdaptationAndWarnings();
+  TestBpeHotwordShorterTiePreservesValidWord();
 
   std::printf("All test_hotword_utils tests passed!\n");
   return 0;

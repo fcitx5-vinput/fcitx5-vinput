@@ -118,6 +118,9 @@ bool DbusService::Start(std::string* error) {
     return false;
   }
 
+  // Deliver any notifications/signals queued during early daemon initialization
+  // before notify_fd_ and bus_ existed.
+  FlushEmitQueue();
   VLOG_INFO("DBus service started on {}", kBusName);
   return true;
 }
