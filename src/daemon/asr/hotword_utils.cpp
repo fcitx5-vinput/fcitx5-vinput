@@ -458,10 +458,6 @@ bool ValidateTransducerBpeAsset(const ModelInfo& info, std::string_view modeling
   return true;
 }
 
-bool IsIdeographCodepoint(char32_t cp) noexcept {
-  return unicode::is_unified_ideograph(cp) || unicode::is_ideographic(cp);
-}
-
 std::vector<std::string_view> SplitWhitespaceTokens(std::string_view text) {
   std::vector<std::string_view> tokens;
   std::size_t i = 0;
@@ -481,11 +477,16 @@ std::vector<std::string_view> SplitWhitespaceTokens(std::string_view text) {
   return tokens;
 }
 
-std::vector<std::string_view> SplitWordAtIdeographs(std::string_view word) {
+// Splits `word` around single UTF-8 characters that exist in the BPE vocabulary
+// only with a leading word-boundary prefix ("▁"), keeping all other contiguous
+// characters (e.g. Latin subwords) intact. Literal ':' is never isolated so it
+// cannot be misparsed by sherpa-onnx as a boosting score prefix.
+std::vector<std::string_view> SplitWordByVocabBoundaries(std::string_view word,
+                                                         const vinput::asr::BpeVocabIndex& vocab) {
   std::vector<std::string_view> parts;
   std::size_t offset = 0;
-  std::size_t non_ideograph_start = 0;
-  bool in_non_ideograph_run = false;
+  std::size_t run_start = 0;
+  bool in_run = false;
 
   while (offset < word.size()) {
     std::size_t bytes = 0;
@@ -495,22 +496,46 @@ std::vector<std::string_view> SplitWordAtIdeographs(std::string_view word) {
       parts.push_back(word);
       return parts;
     }
-    if (IsIdeographCodepoint(cp)) {
-      if (in_non_ideograph_run) {
-        parts.push_back(word.substr(non_ideograph_start, offset - non_ideograph_start));
-        in_non_ideograph_run = false;
+    const std::string_view ch = word.substr(offset, bytes);
+    if (ch != ":" && vocab.IsWordBoundaryOnlyChar(ch)) {
+      if (in_run) {
+        parts.push_back(word.substr(run_start, offset - run_start));
+        in_run = false;
       }
-      parts.push_back(word.substr(offset, bytes));
-    } else if (!in_non_ideograph_run) {
-      non_ideograph_start = offset;
-      in_non_ideograph_run = true;
+      parts.push_back(ch);
+    } else if (!in_run) {
+      run_start = offset;
+      in_run = true;
     }
     offset += bytes;
   }
-  if (in_non_ideograph_run) {
-    parts.push_back(word.substr(non_ideograph_start, word.size() - non_ideograph_start));
+  if (in_run) {
+    parts.push_back(word.substr(run_start, word.size() - run_start));
   }
   return parts;
+}
+
+bool HasColonPrefixedPart(const std::vector<std::string_view>& parts) noexcept {
+  for (const std::string_view part : parts) {
+    if (part.starts_with(':')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void AppendUnencodableWarning(std::string_view original_text,
+                              const std::vector<std::string_view>& unencodable,
+                              std::vector<std::string>* warnings) {
+  if (unencodable.empty() || warnings == nullptr) {
+    return;
+  }
+  const std::string original(original_text);
+  const std::string unmatched = vinput::str::Join(unencodable, " ");
+  warnings->push_back(fmt::sprintf(
+      _("Hotword '%s' cannot be fully encoded by BPE vocabulary (unmatched: %s) and will "
+        "partially map to <unk>"),
+      original.c_str(), unmatched.c_str()));
 }
 
 void AdaptBpeWord(std::string_view word, const vinput::asr::BpeVocabIndex& vocab,
@@ -519,7 +544,13 @@ void AdaptBpeWord(std::string_view word, const vinput::asr::BpeVocabIndex& vocab
     out.push_back(word);
     return;
   }
-  for (const std::string_view part : SplitWordAtIdeographs(word)) {
+  const auto parts = SplitWordByVocabBoundaries(word, vocab);
+  if (HasColonPrefixedPart(parts)) {
+    out.push_back(word);
+    unencodable.push_back(word);
+    return;
+  }
+  for (const std::string_view part : parts) {
     out.push_back(part);
     if (!vocab.CanSegmentWord(part)) {
       unencodable.push_back(part);
@@ -527,10 +558,22 @@ void AdaptBpeWord(std::string_view word, const vinput::asr::BpeVocabIndex& vocab
   }
 }
 
+void ValidatePretokenizedPieces(std::string_view text, const vinput::asr::BpeVocabIndex& vocab,
+                                std::vector<std::string>* warnings) {
+  std::vector<std::string_view> missing;
+  for (const std::string_view token : SplitWhitespaceTokens(text)) {
+    if (!vocab.ContainsPiece(token)) {
+      missing.push_back(token);
+    }
+  }
+  AppendUnencodableWarning(text, missing, warnings);
+}
+
 std::string AdaptHotwordTextForBpe(std::string_view text, const vinput::asr::BpeVocabIndex& vocab,
                                    std::vector<std::string>* warnings) {
   static constexpr std::string_view kPretokenizedPrefix = "\xe2\x96\x81";
   if (text.starts_with(kPretokenizedPrefix)) {
+    ValidatePretokenizedPieces(text, vocab, warnings);
     return std::string(text);
   }
 
@@ -546,15 +589,7 @@ std::string AdaptHotwordTextForBpe(std::string_view text, const vinput::asr::Bpe
     AdaptBpeWord(word, vocab, adapted, unencodable);
   }
 
-  if (!unencodable.empty() && warnings != nullptr) {
-    const std::string original(text);
-    const std::string unmatched = vinput::str::Join(unencodable, " ");
-    warnings->push_back(fmt::sprintf(
-        _("Hotword '%s' cannot be fully encoded by BPE vocabulary (unmatched: %s) and will "
-          "partially map to <unk>"),
-        original.c_str(), unmatched.c_str()));
-  }
-
+  AppendUnencodableWarning(text, unencodable, warnings);
   return vinput::str::Join(adapted, " ");
 }
 

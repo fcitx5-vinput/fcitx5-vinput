@@ -6,12 +6,14 @@
 #include <ios>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/asr/model_manager.h"
 #include "common/notify/notification_bridge.h"
 #include "common/utils/file_utils.h"
 
 #include "daemon/asr/hotword_utils.h"
+#include "daemon/asr/local_asr_model_loader.h"
 
 namespace {
 
@@ -414,7 +416,8 @@ void TestBpeHotwordAdaptationAndWarnings() {
   auto temp_dir = vinput::file::ScopedTempDir::Create();
   TEST_ASSERT(temp_dir != nullptr);
 
-  // X-ASR-style BPE vocab: single Chinese characters only appear with leading ▁.
+  // X-ASR-style BPE vocab: single Chinese characters and fullwidth punctuation only appear with
+  // leading ▁.
   const auto vocab_file = temp_dir->Path() / "xasr_bpe.vocab";
   TEST_ASSERT(vinput::file::AtomicWriteTextFile(vocab_file,
                                                 "<unk>\t0\n"
@@ -426,17 +429,30 @@ void TestBpeHotwordAdaptationAndWarnings() {
                                                 "\xe2\x96\x81\xe5\x88\xab\t-4.5\n" // ▁别
                                                 "\xe2\x96\x81\xe4\xbb\xa3\t-4.6\n" // ▁代
                                                 "\xe2\x96\x81\xe7\xa0\x81\t-4.7\n" // ▁码
+                                                "\xe2\x96\x81\xef\xbc\x8c\t-1.0\n" // ▁，
+                                                "\xe2\x96\x81\xe3\x80\x81\t-1.0\n" // ▁、
+                                                "\xe2\x96\x81:\t-1.0\n"            // ▁:
+                                                "\xe2\x96\x81"
+                                                "A\t-2.0\n"
+                                                "\xe2\x96\x81"
+                                                "B\t-2.0\n"
                                                 "\xe2\x96\x81"
                                                 "Cl\t-3.0\n"
-                                                "aude\t-3.1\n")
+                                                "aude\t-3.1\n"
+                                                "a\t-3.2\n"
+                                                "b\t-3.2\n"
+                                                "c\t-3.2\n")
                   .has_value());
 
   const auto hw_file = temp_dir->Path() / "bpe_hotwords.txt";
   TEST_ASSERT(vinput::file::AtomicWriteTextFile(
                   hw_file,
-                  "\xe4\xbc\x9a\xe8\xaf\x9d:3\n"       // 会话:3 -> 会 话 :3
-                  "\xe4\xbc\x9a \xe8\xaf\x9d:2.5\n"    // 会 话:2.5 -> 会 话 :2.5
-                  "Claude\xe4\xbb\xa3\xe7\xa0\x81:4\n" // Claude代码:4 -> Claude 代 码 :4
+                  "\xe4\xbc\x9a\xe8\xaf\x9d:3\n"                 // 会话:3 -> 会 话 :3
+                  "\xe4\xbc\x9a \xe8\xaf\x9d:2.5\n"              // 会 话:2.5 -> 会 话 :2.5
+                  "Claude\xe4\xbb\xa3\xe7\xa0\x81:4\n"           // Claude代码:4 -> Claude 代 码 :4
+                  "Claude\xef\xbc\x8c\xe4\xbc\x9a\xe8\xaf\x9d\n" // Claude，会话 -> Claude ， 会 话
+                  "A\xe3\x80\x81"
+                  "B\n"                                                // A、B -> A 、 B
                   "\xe8\xaf\xad\xe9\x9f\xb3\xe8\xaf\x86\xe5\x88\xab\n" // 语音识别 -> 语 音 识 别
                   "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe8\xaf\x9d:5\n") // ▁会 ▁话:5 preserved
                   .has_value());
@@ -451,8 +467,30 @@ void TestBpeHotwordAdaptationAndWarnings() {
   TEST_ASSERT(adapted_res->hotwords == "\xe4\xbc\x9a \xe8\xaf\x9d :3\n"
                                        "\xe4\xbc\x9a \xe8\xaf\x9d :2.5\n"
                                        "Claude \xe4\xbb\xa3 \xe7\xa0\x81 :4\n"
+                                       "Claude \xef\xbc\x8c \xe4\xbc\x9a \xe8\xaf\x9d\n"
+                                       "A \xe3\x80\x81 B\n"
                                        "\xe8\xaf\xad \xe9\x9f\xb3 \xe8\xaf\x86 \xe5\x88\xab\n"
                                        "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe8\xaf\x9d :5\n");
+
+  // Literal colon after a splittable char must NOT produce a ':'-prefixed token
+  const auto colon_hw = temp_dir->Path() / "colon_bpe.txt";
+  TEST_ASSERT(
+      vinput::file::AtomicWriteTextFile(colon_hw, "\xe4\xbc\x9a:abc\n").has_value()); // 会:abc
+  auto colon_res = LoadTransducerHotwordsForModel(bpe_info, colon_hw.string());
+  TEST_ASSERT(colon_res.has_value());
+  TEST_ASSERT(colon_res->hotwords == "\xe4\xbc\x9a:abc\n");
+  TEST_ASSERT(colon_res->warnings.size() == 1);
+
+  // Pretokenized line with missing piece emits warning while preserving text
+  const auto bad_pretok_hw = temp_dir->Path() / "bad_pretok.txt";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(
+                  bad_pretok_hw, "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe9\xbe\x98:3\n")
+                  .has_value()); // ▁会 ▁龘:3
+  auto bad_pretok_res = LoadTransducerHotwordsForModel(bpe_info, bad_pretok_hw.string());
+  TEST_ASSERT(bad_pretok_res.has_value());
+  TEST_ASSERT(bad_pretok_res->hotwords == "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe9\xbe\x98 :3\n");
+  TEST_ASSERT(bad_pretok_res->warnings.size() == 1);
+  TEST_ASSERT(bad_pretok_res->warnings[0].find("\xe2\x96\x81\xe9\xbe\x98") != std::string::npos);
 
   // Unmatched token emits a non-fatal warning
   const auto oov_file = temp_dir->Path() / "oov_hotwords.txt";
@@ -465,12 +503,16 @@ void TestBpeHotwordAdaptationAndWarnings() {
   TEST_ASSERT(oov_res->warnings.size() == 1);
   TEST_ASSERT(oov_res->warnings[0].find("\xe9\xbe\x98") != std::string::npos);
 
-  // NotifyLocalAsrWarnings forwards <unk> warnings to NotificationBridge
+  // NotifyLocalAsrWarnings forwards structured warnings matching production desktop filter
   std::vector<vinput::notify::Notification> delivered;
-  vinput::notify::NotificationBridge bridge(
-      [&delivered](const vinput::notify::Notification& n) { delivered.push_back(n); });
+  vinput::notify::NotificationBridge bridge([&delivered](const vinput::notify::Notification& n) {
+    if (n.is_structured) {
+      delivered.push_back(n);
+    }
+  });
   NotifyLocalAsrWarnings("", oov_res->warnings, &bridge);
   TEST_ASSERT(delivered.size() == 1);
+  TEST_ASSERT(delivered[0].is_structured);
   TEST_ASSERT(delivered[0].level == vinput::notify::NotificationLevel::Warning);
   TEST_ASSERT(delivered[0].body.find("\xe9\xbe\x98") != std::string::npos);
 

@@ -1,3 +1,4 @@
+#include <array>
 #include <cassert>
 #include <clocale>
 #include <cstdint>
@@ -336,7 +337,7 @@ void TestLoadBpeVocabIndexAndSegmentation() {
   // Control pieces must not count as valid word segments
   TEST_ASSERT(!index_res->CanSegmentWord("<unk>"));
 
-  // Multi-char CJK merge in vocab should segment without splitting
+  // Multi-char CJK merge in vocab should segment without splitting when it wins DP
   const auto merged_vocab = tmp_dir / "merged.vocab";
   {
     std::ofstream ofs(merged_vocab);
@@ -347,12 +348,44 @@ void TestLoadBpeVocabIndexAndSegmentation() {
   TEST_ASSERT(merged_res.has_value());
   TEST_ASSERT(merged_res->CanSegmentWord("会话"));
 
-  // Byte fallback vocab (<0x00>) avoids <unk> for arbitrary words
+  // Scored DP trap (simple-sentencepiece v0.7): dead end scores 0.0, so ▁会 (-4) + dead_end (0)
+  // beats ▁会话 (-8) and actually emits <unk> downstream. CanSegmentWord must return false.
+  const auto trap_vocab = tmp_dir / "trap.vocab";
+  {
+    std::ofstream ofs(trap_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\t-4.0\n";             // ▁会
+    ofs << "\xe2\x96\x81\xe8\xaf\x9d\t-4.0\n";             // ▁话
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-8.0\n"; // ▁会话
+  }
+  auto trap_res = vinput::asr::LoadBpeVocabIndex(trap_vocab);
+  TEST_ASSERT(trap_res.has_value());
+  TEST_ASSERT(!trap_res->CanSegmentWord("会话"));
+  TEST_ASSERT(trap_res->IsWordBoundaryOnlyChar("会"));
+  TEST_ASSERT(!trap_res->IsWordBoundaryOnlyChar("a"));
+
+  // Incomplete byte fallback vocab (only <0x00>) must NOT enable has_byte_fallback
+  const auto partial_byte_vocab = tmp_dir / "partial_byte.vocab";
+  {
+    std::ofstream ofs(partial_byte_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "<0x00>\t-10.0\n";
+  }
+  auto partial_byte_res = vinput::asr::LoadBpeVocabIndex(partial_byte_vocab);
+  TEST_ASSERT(partial_byte_res.has_value());
+  TEST_ASSERT(!partial_byte_res->has_byte_fallback);
+  TEST_ASSERT(!partial_byte_res->CanSegmentWord("任意生僻词"));
+
+  // Complete 256-entry byte fallback vocab (<0x00>..<0xFF>) avoids <unk> for arbitrary words
   const auto byte_vocab = tmp_dir / "byte.vocab";
   {
     std::ofstream ofs(byte_vocab);
     ofs << "<unk>\t0\n";
-    ofs << "<0x00>\t-10.0\n";
+    for (int byte = 0; byte < 256; ++byte) {
+      std::array<char, 16> buf{};
+      std::snprintf(buf.data(), buf.size(), "<0x%02X>\t-10.0\n", byte);
+      ofs << buf.data();
+    }
   }
   auto byte_res = vinput::asr::LoadBpeVocabIndex(byte_vocab);
   TEST_ASSERT(byte_res.has_value());

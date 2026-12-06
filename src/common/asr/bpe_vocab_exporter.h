@@ -6,7 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_set>
+#include <unordered_map>
 
 #include "common/utils/expected.h"
 
@@ -21,13 +21,20 @@ struct TransparentStringHash {
 };
 
 struct BpeVocabIndex {
-  std::unordered_set<std::string, TransparentStringHash, std::equal_to<>> pieces;
+  std::unordered_map<std::string, float, TransparentStringHash, std::equal_to<>> pieces;
   std::size_t max_piece_bytes{0};
   bool has_byte_fallback{false};
 
-  // Returns true if SentencePiece encoding of `word` ("▁" + word) can cover
-  // the entire string using vocabulary pieces (or byte-fallback) without <unk>.
+  // Returns true if simple-sentencepiece's scored DP path for `word` ("▁" + word)
+  // covers the entire string without producing <unk> (or byte fallback is complete).
   [[nodiscard]] bool CanSegmentWord(std::string_view word) const;
+
+  // Returns true if `piece` is a valid non-control vocabulary entry.
+  [[nodiscard]] bool ContainsPiece(std::string_view piece) const noexcept;
+
+  // Returns true if `utf8_char` only appears in the vocabulary with a leading "▁"
+  // and has no bare form, meaning it needs a word boundary before it.
+  [[nodiscard]] bool IsWordBoundaryOnlyChar(std::string_view utf8_char) const noexcept;
 };
 
 struct SentencePieceRecord {

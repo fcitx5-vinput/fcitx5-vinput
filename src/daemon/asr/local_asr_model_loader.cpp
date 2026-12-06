@@ -58,7 +58,13 @@ void NotifyLocalAsrWarnings(std::string_view provider_id, std::span<const std::s
   for (const std::string& warning : warnings) {
     VLOG_WARN("{}", warning);
     if (notification_bridge != nullptr) {
-      notification_bridge->DeliverLine(provider_id, warning, title);
+      notification_bridge->DeliverNotification(
+          provider_id, vinput::notify::Notification{
+                           .title = title,
+                           .body = warning,
+                           .level = vinput::notify::NotificationLevel::Warning,
+                           .is_structured = true,
+                       });
     }
   }
 }
