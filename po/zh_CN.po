@@ -2150,5 +2150,5 @@ msgid "%zu hotwords cannot be fully encoded by the current BPE vocabulary and wi
 msgstr "%zu 条热词无法被当前 BPE 词表完整编码，将部分退化为 <unk>，详情请查看守护进程日志。"
 
 #: src/daemon/runtime/session_lane.cpp:877
-msgid "No audio signal captured (all samples are zero). Check your microphone or run 'vinput device list' and 'vinput device use' to switch capture source."
-msgstr "未采集到任何音频信号（采样全为零）。请检查麦克风静音状态，或运行 'vinput device list' 查看并执行 'vinput device use' 切换录音源。"
+msgid "No audio signal captured. Check your microphone or switch source via 'vinput device list' and 'vinput device use'."
+msgstr "未采集到音频信号，请检查麦克风或使用 'vinput device list' 与 'vinput device use' 切换录音源。"
