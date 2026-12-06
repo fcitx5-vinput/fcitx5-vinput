@@ -1,5 +1,6 @@
 #include "daemon/asr/hotword_utils.h"
 
+#include <algorithm>
 #include <bit>
 #include <charconv>
 #include <cmath>
@@ -516,12 +517,7 @@ std::vector<std::string_view> SplitWordByVocabBoundaries(std::string_view word,
 }
 
 bool HasColonPrefixedPart(const std::vector<std::string_view>& parts) noexcept {
-  for (const std::string_view part : parts) {
-    if (part.starts_with(':')) {
-      return true;
-    }
-  }
-  return false;
+  return std::ranges::any_of(parts, [](std::string_view part) { return part.starts_with(':'); });
 }
 
 void AppendUnencodableWarning(std::string_view original_text,
