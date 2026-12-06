@@ -822,6 +822,59 @@ void TestStreamingMidSessionFinalUpdatedByFinishTail() {
   TEST_ASSERT(sink.Results()[0].first.commitText == "first part tail");
 }
 
+void TestAllZeroCaptureWarningNotification() {
+  auto run_case = [](bool ime, const std::vector<int16_t>& samples) {
+    MockAudioInputSource source(15, 16000);
+    RecordingSink sink;
+    auto session_state = std::make_shared<ScriptedSession::SharedState>();
+
+    SessionLaneDependencies deps{
+        .audio_source = &source,
+        .event_sink = &sink,
+        .load_config = [] { return MakeTestConfig(); },
+        .create_asr_session =
+            [&](const CoreConfig&, BackendDescriptor* desc, std::string*,
+                const std::function<void()>&) {
+              desc->capabilities.audio_delivery_mode = AudioDeliveryMode::Buffered;
+              return std::make_unique<ScriptedSession>(session_state);
+            },
+        .run_postprocess =
+            [](const PostprocessRequest& req, const CoreConfig&, const std::atomic<bool>*) {
+              RecognitionPipelineResult res;
+              res.payload.commitText = req.text;
+              return res;
+            },
+        .warn_on_clipped_head = false,
+    };
+
+    SessionLane lane(std::move(deps));
+    TEST_ASSERT(lane.Start(ime, false).ok);
+    source.PushSamples(samples);
+    for (int i = 0; i < 50 && lane.CurrentPhase() != LanePhase::Recording; ++i) {
+      lane.ProcessPendingEvents();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    TEST_ASSERT(lane.Stop(ime, "").ok);
+    PumpUntilIdle(lane);
+    TEST_ASSERT(lane.IsIdle());
+    return sink.Notifications();
+  };
+
+  // Interactive IME capture with >= kMinSamplesForRecognition all-zero samples emits one warning.
+  const auto ime_zero_notes = run_case(true, std::vector<int16_t>(8500, 0));
+  TEST_ASSERT(ime_zero_notes.size() == 1);
+  TEST_ASSERT(ime_zero_notes[0].level == vinput::notify::NotificationLevel::Warning);
+
+  // Any non-zero sample (even minimal noise floor) suppresses the warning.
+  TEST_ASSERT(run_case(true, std::vector<int16_t>(8500, 1)).empty());
+
+  // Headless client captures do not emit interactive desktop warnings.
+  TEST_ASSERT(run_case(false, std::vector<int16_t>(8500, 0)).empty());
+
+  // Short discarded taps do not warn.
+  TEST_ASSERT(run_case(true, std::vector<int16_t>(800, 0)).empty());
+}
+
 } // namespace
 
 int main() {
@@ -836,6 +889,7 @@ int main() {
   TestInjectTextDuringRecording();
   TestStreamingPushFailureDoesNotDeadlockConsumerLock();
   TestStreamingMidSessionFinalUpdatedByFinishTail();
+  TestAllZeroCaptureWarningNotification();
   std::printf("All test_session_lane passed!\n");
   return 0;
 }

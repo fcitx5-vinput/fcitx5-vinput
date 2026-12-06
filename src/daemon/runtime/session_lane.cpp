@@ -875,6 +875,16 @@ void SessionLane::FinishCaptureAndSubmitOrDiscard() {
     return;
   }
 
+  if (!audio_buffer_.HasNonZeroSample()) {
+    VLOG_WARN("captured {} audio samples are all zero; check capture device or mute state",
+              total_samples);
+    if (attempt_.ime && deps_.event_sink != nullptr) {
+      deps_.event_sink->OnNotification(vinput::daemon::notify::MakeDaemonWarningNotification(
+          _("No audio signal captured (all samples are zero). Check your microphone or run "
+            "'vinput device list' to switch capture source.")));
+    }
+  }
+
   SubmitInferenceOrder(total_samples);
 }
 
