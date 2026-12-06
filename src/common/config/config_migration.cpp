@@ -619,6 +619,7 @@ MigrationReport RunConfigMigration(bool dry_run, const std::filesystem::path& co
   }
 
   if (config_changed && !SaveMigratedConfig(inputs, inputs.config_data, timestamp, report)) {
+    report.applied = addon_result.applied;
     return report;
   }
 
