@@ -16,6 +16,8 @@ struct MigrationChange {
 
 struct MigrationReport {
   bool needed = false;
+  // True if at least one config file was written to disk during this run (including partial
+  // success when core config was written before an addon migration error).
   bool applied = false;
   std::filesystem::path config_file;
   std::filesystem::path conf_file;

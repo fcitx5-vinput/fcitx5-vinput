@@ -625,7 +625,11 @@ MigrationReport RunConfigMigration(bool dry_run, const std::filesystem::path& co
                                 : AddonConfMigrationStatus::Unchanged;
   if (addon_status == AddonConfMigrationStatus::Error || !report.error.empty()) {
     report.needed = report.needed || !report.changes.empty();
-    report.applied = false;
+    report.applied = !dry_run && config_changed;
+    if (report.applied && !report.config_backup.empty()) {
+      report.error +=
+          " (core config was already migrated; backup: " + report.config_backup.string() + ")";
+    }
     return report;
   }
 

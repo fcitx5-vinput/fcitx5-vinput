@@ -203,14 +203,18 @@ jobs:
         run: |
           check_no_fcitx5() {
             local bin="$1"
-            if readelf -d "${bin}" | grep -qi 'fcitx'; then
+            local needed
+            local libs
+            needed="$(readelf -d "${bin}")"
+            if printf '%s\n' "${needed}" | grep -qi 'fcitx'; then
               echo "Unexpected direct Fcitx5 dependency in ${bin}:" >&2
-              readelf -d "${bin}" | grep -i 'fcitx' >&2
+              printf '%s\n' "${needed}" | grep -i 'fcitx' >&2
               exit 1
             fi
-            if ldd "${bin}" | grep -qi 'fcitx'; then
+            libs="$(ldd "${bin}")"
+            if printf '%s\n' "${libs}" | grep -qi 'fcitx'; then
               echo "Unexpected transitive Fcitx5 dependency in ${bin}:" >&2
-              ldd "${bin}" | grep -i 'fcitx' >&2
+              printf '%s\n' "${libs}" | grep -i 'fcitx' >&2
               exit 1
             fi
           }
