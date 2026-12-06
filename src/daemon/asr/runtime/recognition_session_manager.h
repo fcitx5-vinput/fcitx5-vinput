@@ -9,12 +9,9 @@
 #include <thread>
 
 #include "common/config/core_config_types.h"
+#include "common/notify/notification_bridge.h"
 
 #include "daemon/asr/runtime/recognition_contract.h"
-
-namespace vinput::notify {
-class NotificationBridge;
-}
 
 namespace vinput::daemon::asr {
 
@@ -40,7 +37,8 @@ public:
   };
 
   explicit RecognitionSessionManager(
-      vinput::notify::NotificationBridge* notification_bridge = nullptr);
+      vinput::notify::NotificationBridge* notification_bridge = nullptr,
+      vinput::notify::NotificationSink daemon_notification_sink = {});
   ~RecognitionSessionManager();
 
   RecognitionSessionManager(const RecognitionSessionManager&) = delete;
@@ -73,12 +71,14 @@ private:
 
   static bool
   CreatePreparedBackend(const CoreConfig& settings, PreparedBackend* prepared, std::string* error,
-                        vinput::notify::NotificationBridge* notification_bridge = nullptr);
+                        vinput::notify::NotificationBridge* notification_bridge = nullptr,
+                        vinput::notify::NotificationSink daemon_notification_sink = {});
   bool ActivatePreparedBackend(PreparedBackend prepared, std::string* error);
   static bool
   CreatePreparedBackendForReload(const CoreConfig& settings, const std::string& signature,
                                  PreparedBackend* prepared, std::string* error,
-                                 vinput::notify::NotificationBridge* notification_bridge = nullptr);
+                                 vinput::notify::NotificationBridge* notification_bridge = nullptr,
+                                 vinput::notify::NotificationSink daemon_notification_sink = {});
   bool CreateSessionFromEffectiveBackend(BackendDescriptor* descriptor,
                                          std::unique_ptr<RecognitionSession>* session,
                                          std::string* error,
@@ -102,6 +102,7 @@ private:
   std::optional<PreparedBackend> effective_backend_;
   std::string last_reload_error_;
   vinput::notify::NotificationBridge* notification_bridge_ = nullptr;
+  vinput::notify::NotificationSink daemon_notification_sink_;
   std::thread reload_worker_;
   std::function<void(bool success, const std::string& message)> reload_result_callback_;
 };

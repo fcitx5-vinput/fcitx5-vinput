@@ -1,6 +1,7 @@
 #include "common/asr/bpe_vocab_exporter.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -11,11 +12,13 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include "common/utils/expected.h"
 #include "common/utils/file_utils.h"
@@ -222,9 +225,15 @@ vinput::Expected<void> HandleModelProtoField(ByteReader& reader, std::string& ou
   return {};
 }
 
-// Validates one "piece<TAB>score" line from the text vocabulary. The score is
-// checked with fast_float::from_chars and must parse the whole line tail.
-vinput::Expected<void> ParseVocabLine(std::string& line, std::size_t& piece_count) {
+struct VocabPieceView {
+  std::string_view piece;
+  float score{0.0F};
+};
+
+// Validates one "piece<TAB>score" line from the text vocabulary and returns the
+// piece slice and score. The score is checked with fast_float::from_chars and
+// must parse the whole line tail.
+vinput::Expected<VocabPieceView> ParseVocabLine(std::string& line, std::size_t& piece_count) {
   if (!line.empty() && line.back() == '\r') {
     line.pop_back();
   }
@@ -232,7 +241,8 @@ vinput::Expected<void> ParseVocabLine(std::string& line, std::size_t& piece_coun
   if (tab == std::string::npos || tab == 0 || tab + 1 >= line.size() || tab > kMaxPieceBytes) {
     return vinput::UnexpectedError("invalid BPE vocabulary line");
   }
-  const std::string score_text = line.substr(tab + 1);
+  const std::string_view line_view(line);
+  const std::string_view score_text = line_view.substr(tab + 1);
   float score = 0.0F;
   const auto [ptr, ec] =
       fast_float::from_chars(score_text.data(), score_text.data() + score_text.size(), score);
@@ -242,7 +252,90 @@ vinput::Expected<void> ParseVocabLine(std::string& line, std::size_t& piece_coun
   if (++piece_count > kMaxPieceCount) {
     return vinput::UnexpectedError("BPE vocabulary has too many pieces");
   }
+  return VocabPieceView{.piece = line_view.substr(0, tab), .score = score};
+}
+
+template <typename PieceCallback>
+vinput::Expected<void> ReadBpeVocabulary(const std::filesystem::path& vocab_path,
+                                         const PieceCallback& on_piece) {
+  std::error_code size_error;
+  const auto vocab_size = std::filesystem::file_size(vocab_path, size_error);
+  if (size_error) {
+    return vinput::UnexpectedError("failed to inspect BPE vocabulary: " + size_error.message());
+  }
+  if (vocab_size == 0 || vocab_size > kMaxBpeVocabularyBytes) {
+    return vinput::UnexpectedError("BPE vocabulary is empty or exceeds 256 MiB: " +
+                                   vocab_path.string());
+  }
+
+  std::ifstream input(vocab_path, std::ios::binary);
+  if (!input) {
+    return vinput::UnexpectedError("failed to open BPE vocabulary: " + vocab_path.string());
+  }
+
+  std::string line;
+  std::size_t piece_count = 0;
+  while (std::getline(input, line)) {
+    auto entry = ParseVocabLine(line, piece_count);
+    if (!entry) {
+      return vinput::UnexpectedError(entry.error() + " in: " + vocab_path.string());
+    }
+    on_piece(entry->piece, entry->score);
+  }
+  if ((!input.good() && !input.eof()) || piece_count == 0) {
+    return vinput::UnexpectedError("failed to read BPE vocabulary: " + vocab_path.string());
+  }
   return {};
+}
+
+constexpr bool IsSpecialControlPiece(std::string_view piece) noexcept {
+  return piece == "<unk>" || piece == "<s>" || piece == "</s>" || piece == "<blk>" ||
+         piece == "<sos/eos>";
+}
+
+constexpr int ParseHexNibble(char c) noexcept {
+  if (c >= '0' && c <= '9') {
+    return c - '0';
+  }
+  if (c >= 'A' && c <= 'F') {
+    return 10 + (c - 'A');
+  }
+  if (c >= 'a' && c <= 'f') {
+    return 10 + (c - 'a');
+  }
+  return -1;
+}
+
+constexpr std::optional<std::uint8_t> ParseByteFallbackPiece(std::string_view piece) noexcept {
+  if (piece.size() != 6 || !piece.starts_with("<0x") || piece.back() != '>') {
+    return std::nullopt;
+  }
+  const int hi = ParseHexNibble(piece[3]);
+  const int lo = ParseHexNibble(piece[4]);
+  if (hi < 0 || lo < 0) {
+    return std::nullopt;
+  }
+  return static_cast<std::uint8_t>((hi << 4) | lo);
+}
+
+void AdvanceByteFallbackRun(std::string_view piece, std::size_t& next_byte,
+                            bool& has_complete_table) noexcept {
+  if (has_complete_table) {
+    return;
+  }
+  const auto byte = ParseByteFallbackPiece(piece);
+  if (!byte.has_value()) {
+    next_byte = 0;
+    return;
+  }
+  if (*byte == next_byte) {
+    ++next_byte;
+    if (next_byte == 256) {
+      has_complete_table = true;
+    }
+  } else {
+    next_byte = (*byte == 0) ? 1 : 0;
+  }
 }
 
 } // namespace
@@ -295,30 +388,156 @@ vinput::Expected<void> ExportSentencePieceVocabulary(const std::filesystem::path
 }
 
 vinput::Expected<void> ValidateBpeVocabulary(const std::filesystem::path& vocab_path) {
-  std::error_code size_error;
-  const auto vocab_size = std::filesystem::file_size(vocab_path, size_error);
-  if (size_error) {
-    return vinput::UnexpectedError("failed to inspect BPE vocabulary: " + size_error.message());
-  }
-  if (vocab_size == 0 || vocab_size > kMaxBpeVocabularyBytes) {
-    return vinput::UnexpectedError("BPE vocabulary is empty or exceeds 256 MiB: " +
-                                   vocab_path.string());
-  }
+  return ReadBpeVocabulary(vocab_path, [](std::string_view, float) {});
+}
 
-  std::ifstream input(vocab_path, std::ios::binary);
-  if (!input) {
-    return vinput::UnexpectedError("failed to open BPE vocabulary: " + vocab_path.string());
-  }
+namespace vinput::asr {
 
-  std::string line;
-  std::size_t piece_count = 0;
-  while (std::getline(input, line)) {
-    if (auto res = ParseVocabLine(line, piece_count); !res) {
-      return vinput::UnexpectedError(res.error() + " in: " + vocab_path.string());
+namespace {
+
+constexpr std::string_view kWordBoundary = "\xe2\x96\x81";
+
+struct DpStep {
+  float score{0.0F};
+  std::size_t next{0};
+  bool matched{false};
+};
+
+struct IndexRange {
+  std::size_t lo{0};
+  std::size_t hi{0};
+};
+
+// Narrows `[range.lo, range.hi)` (where every entry already matches `depth`
+// leading bytes and has `piece.size() > depth`) to entries whose `depth`-th
+// byte equals `target`. Returns an empty range when no piece shares the prefix.
+IndexRange NarrowPrefixRange(std::span<const SentencePieceRecord> entries, IndexRange range,
+                             std::size_t depth, unsigned char target) noexcept {
+  const auto base = entries.begin();
+  const auto first = std::partition_point(
+      base + static_cast<std::ptrdiff_t>(range.lo), base + static_cast<std::ptrdiff_t>(range.hi),
+      [depth, target](const SentencePieceRecord& rec) noexcept {
+        return static_cast<unsigned char>(rec.piece[depth]) < target;
+      });
+  if (first == base + static_cast<std::ptrdiff_t>(range.hi) ||
+      static_cast<unsigned char>(first->piece[depth]) != target) {
+    return {};
+  }
+  const auto last =
+      std::partition_point(first + 1, base + static_cast<std::ptrdiff_t>(range.hi),
+                           [depth, target](const SentencePieceRecord& rec) noexcept {
+                             return static_cast<unsigned char>(rec.piece[depth]) == target;
+                           });
+  return IndexRange{
+      .lo = static_cast<std::size_t>(first - base),
+      .hi = static_cast<std::size_t>(last - base),
+  };
+}
+
+// Mirrors simple-sentencepiece v0.7 CalcDp at byte position `pos`: walks the
+// sorted vocabulary by prefix (stopping as soon as no piece shares the prefix),
+// picks the highest-scoring outgoing piece (ties keep the shorter piece), and
+// falls back to score 0.0 + unmatched when no piece starts at `pos`.
+DpStep BestDpStepAt(std::string_view norm, std::size_t pos,
+                    std::span<const SentencePieceRecord> entries,
+                    const std::vector<DpStep>& route) noexcept {
+  float max_score = -std::numeric_limits<float>::infinity();
+  std::size_t best_next = 0;
+  bool matched = false;
+
+  IndexRange range{.lo = 0, .hi = entries.size()};
+  for (std::size_t depth = 0; range.lo < range.hi && pos + depth < norm.size(); ++depth) {
+    const auto target = static_cast<unsigned char>(norm[pos + depth]);
+    range = NarrowPrefixRange(entries, range, depth, target);
+    if (range.lo == range.hi) {
+      break;
+    }
+    const std::size_t len = depth + 1;
+    if (entries[range.lo].piece.size() == len) {
+      const float candidate = entries[range.lo].score + route[pos + len].score;
+      if (!matched || candidate > max_score) {
+        max_score = candidate;
+        best_next = pos + len;
+        matched = true;
+      }
+      ++range.lo;
     }
   }
-  if ((!input.good() && !input.eof()) || piece_count == 0) {
-    return vinput::UnexpectedError("failed to read BPE vocabulary: " + vocab_path.string());
+
+  if (!matched) {
+    return DpStep{.score = 0.0F, .next = 0, .matched = false};
   }
-  return {};
+  return DpStep{.score = max_score, .next = best_next, .matched = true};
 }
+
+} // namespace
+
+bool BpeVocabIndex::CanSegmentWord(std::string_view word) const {
+  if (word.empty() || has_byte_fallback) {
+    return true;
+  }
+  if (entries.empty()) {
+    return false;
+  }
+
+  std::string norm;
+  norm.reserve(kWordBoundary.size() + word.size());
+  norm.append(kWordBoundary);
+  norm.append(word);
+
+  const std::string_view norm_view(norm);
+  std::vector<DpStep> route(norm.size() + 1);
+  route[norm.size()] = DpStep{.score = 0.0F, .next = norm.size(), .matched = true};
+  for (std::size_t pos = norm.size(); pos-- > 0;) {
+    route[pos] = BestDpStepAt(norm_view, pos, entries, route);
+  }
+
+  std::size_t pos = 0;
+  while (pos < norm.size()) {
+    if (!route[pos].matched || route[pos].next <= pos) {
+      return false;
+    }
+    pos = route[pos].next;
+  }
+  return true;
+}
+
+bool BpeVocabIndex::ContainsPiece(std::string_view piece) const noexcept {
+  const auto it =
+      std::ranges::lower_bound(entries, piece, {}, [](const SentencePieceRecord& rec) noexcept {
+        return std::string_view(rec.piece);
+      });
+  return it != entries.end() && it->piece == piece;
+}
+
+bool BpeVocabIndex::IsWordBoundaryOnlyChar(std::string_view utf8_char) const noexcept {
+  if (utf8_char.empty() || utf8_char.size() > 4 || ContainsPiece(utf8_char)) {
+    return false;
+  }
+  std::array<char, kWordBoundary.size() + 4> buf{};
+  std::memcpy(buf.data(), kWordBoundary.data(), kWordBoundary.size());
+  std::memcpy(buf.data() + kWordBoundary.size(), utf8_char.data(), utf8_char.size());
+  return ContainsPiece(std::string_view(buf.data(), kWordBoundary.size() + utf8_char.size()));
+}
+
+Expected<BpeVocabIndex> LoadBpeVocabIndex(const std::filesystem::path& vocab_path) {
+  BpeVocabIndex index;
+  std::size_t next_byte = 0;
+  auto res =
+      ReadBpeVocabulary(vocab_path, [&index, &next_byte](std::string_view piece, float score) {
+        AdvanceByteFallbackRun(piece, next_byte, index.has_byte_fallback);
+        if (IsSpecialControlPiece(piece)) {
+          return;
+        }
+        index.entries.push_back(SentencePieceRecord{.piece = std::string(piece), .score = score});
+      });
+  if (!res) {
+    return UnexpectedError(res.error());
+  }
+  std::ranges::stable_sort(index.entries, {}, &SentencePieceRecord::piece);
+  const auto duplicate_tail = std::ranges::unique(index.entries, {}, &SentencePieceRecord::piece);
+  index.entries.erase(duplicate_tail.begin(), duplicate_tail.end());
+  return index;
+}
+
+} // namespace vinput::asr

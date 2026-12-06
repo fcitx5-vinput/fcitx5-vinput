@@ -1,3 +1,4 @@
+#include <array>
 #include <cassert>
 #include <clocale>
 #include <cstdint>
@@ -303,6 +304,136 @@ void TestExportSentencePieceVocabularyEndToEnd() {
   fs::remove_all(tmp_dir);
 }
 
+void TestLoadBpeVocabIndexAndSegmentation() {
+  const auto tmp_dir = fs::temp_directory_path() / "vinput_test_bpe_index";
+  fs::create_directories(tmp_dir);
+
+  // X-ASR-like vocab: CJK single characters exist only with leading ▁, English uses subwords.
+  const auto xasr_vocab = tmp_dir / "xasr.vocab";
+  {
+    std::ofstream ofs(xasr_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "<s>\t0\n";
+    ofs << "</s>\t0\n";
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\t-5.0\n"; // ▁会
+    ofs << "\xe2\x96\x81\xe8\xaf\x9d\t-5.5\n"; // ▁话
+    ofs << "\xe2\x96\x81"
+        << "Cl\t-4.0\n";
+    ofs << "aude\t-3.5\n";
+    ofs << "\xe2\x96\x81hello\t-2.0\n";
+  }
+
+  auto index_res = vinput::asr::LoadBpeVocabIndex(xasr_vocab);
+  TEST_ASSERT(index_res.has_value());
+  TEST_ASSERT(!index_res->has_byte_fallback);
+  TEST_ASSERT(index_res->CanSegmentWord(""));
+  TEST_ASSERT(index_res->CanSegmentWord("会"));
+  TEST_ASSERT(index_res->CanSegmentWord("话"));
+  TEST_ASSERT(!index_res->CanSegmentWord("会话"));
+  TEST_ASSERT(index_res->CanSegmentWord("Claude"));
+  TEST_ASSERT(index_res->CanSegmentWord("hello"));
+  TEST_ASSERT(!index_res->CanSegmentWord("Claude会话"));
+  TEST_ASSERT(!index_res->CanSegmentWord("生僻字"));
+  // Control pieces must not count as valid word segments
+  TEST_ASSERT(!index_res->CanSegmentWord("<unk>"));
+
+  // Multi-char CJK merge in vocab should segment without splitting when it wins DP
+  const auto merged_vocab = tmp_dir / "merged.vocab";
+  {
+    std::ofstream ofs(merged_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-4.0\n"; // ▁会话
+  }
+  auto merged_res = vinput::asr::LoadBpeVocabIndex(merged_vocab);
+  TEST_ASSERT(merged_res.has_value());
+  TEST_ASSERT(merged_res->CanSegmentWord("会话"));
+
+  // Scored DP trap (simple-sentencepiece v0.7): dead end scores 0.0, so ▁会 (-4) + dead_end (0)
+  // beats ▁会话 (-8) and actually emits <unk> downstream. CanSegmentWord must return false.
+  const auto trap_vocab = tmp_dir / "trap.vocab";
+  {
+    std::ofstream ofs(trap_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\t-4.0\n";             // ▁会
+    ofs << "\xe2\x96\x81\xe8\xaf\x9d\t-4.0\n";             // ▁话
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-8.0\n"; // ▁会话
+  }
+  auto trap_res = vinput::asr::LoadBpeVocabIndex(trap_vocab);
+  TEST_ASSERT(trap_res.has_value());
+  TEST_ASSERT(!trap_res->CanSegmentWord("会话"));
+  TEST_ASSERT(trap_res->IsWordBoundaryOnlyChar("会"));
+  TEST_ASSERT(!trap_res->IsWordBoundaryOnlyChar("a"));
+
+  // Incomplete byte fallback vocab (only <0x00>) must NOT enable has_byte_fallback
+  const auto partial_byte_vocab = tmp_dir / "partial_byte.vocab";
+  {
+    std::ofstream ofs(partial_byte_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "<0x00>\t-10.0\n";
+  }
+  auto partial_byte_res = vinput::asr::LoadBpeVocabIndex(partial_byte_vocab);
+  TEST_ASSERT(partial_byte_res.has_value());
+  TEST_ASSERT(!partial_byte_res->has_byte_fallback);
+  TEST_ASSERT(!partial_byte_res->CanSegmentWord("任意生僻词"));
+
+  // Complete 256-entry byte fallback vocab (<0x00>..<0xFF>) avoids <unk> for arbitrary words
+  const auto byte_vocab = tmp_dir / "byte.vocab";
+  {
+    std::ofstream ofs(byte_vocab);
+    ofs << "<unk>\t0\n";
+    for (int byte = 0; byte < 256; ++byte) {
+      std::array<char, 16> buf{};
+      std::snprintf(buf.data(), buf.size(), "<0x%02X>\t-10.0\n", byte);
+      ofs << buf.data();
+    }
+  }
+  auto byte_res = vinput::asr::LoadBpeVocabIndex(byte_vocab);
+  TEST_ASSERT(byte_res.has_value());
+  TEST_ASSERT(byte_res->has_byte_fallback);
+  TEST_ASSERT(byte_res->CanSegmentWord("任意生僻词"));
+
+  // Missing file fails cleanly
+  TEST_ASSERT(!vinput::asr::LoadBpeVocabIndex(tmp_dir / "missing.vocab").has_value());
+
+  fs::remove_all(tmp_dir);
+}
+
+void TestBpeDpTieBreakingAndPrefixPruning() {
+  const auto tmp_dir = fs::temp_directory_path() / "vinput_test_bpe_ties";
+  fs::create_directories(tmp_dir);
+
+  // Equal-score tie at pos 0: ▁会 (-1) + 话音 (-2) = -3 ties with ▁会话 (-3) + unmatched 音 (0).
+  // simple-sentencepiece v0.7 keeps the shorter piece on ties, so "会话音" segments cleanly.
+  const auto tie_vocab = tmp_dir / "tie.vocab";
+  {
+    std::ofstream ofs(tie_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\t-1.0\n";             // ▁会
+    ofs << "\xe8\xaf\x9d\xe9\x9f\xb3\t-2.0\n";             // 话音
+    ofs << "\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-3.0\n"; // ▁会话
+  }
+  auto tie_res = vinput::asr::LoadBpeVocabIndex(tie_vocab);
+  TEST_ASSERT(tie_res.has_value());
+  TEST_ASSERT(tie_res->CanSegmentWord("\xe4\xbc\x9a\xe8\xaf\x9d\xe9\x9f\xb3")); // 会话音
+
+  // Prefix pruning: a 32 KiB piece in the vocab must not trigger quadratic/cubic scans
+  // when checking a mismatched 32 KiB word.
+  const auto long_vocab = tmp_dir / "long_piece.vocab";
+  const std::string long_a(32765, 'a');
+  const std::string long_b(32765, 'b');
+  {
+    std::ofstream ofs(long_vocab);
+    ofs << "<unk>\t0\n";
+    ofs << "\xe2\x96\x81" << long_a << "\t-1.0\n";
+  }
+  auto long_res = vinput::asr::LoadBpeVocabIndex(long_vocab);
+  TEST_ASSERT(long_res.has_value());
+  TEST_ASSERT(long_res->CanSegmentWord(long_a));
+  TEST_ASSERT(!long_res->CanSegmentWord(long_b));
+
+  fs::remove_all(tmp_dir);
+}
+
 } // namespace
 
 int main() {
@@ -310,5 +441,7 @@ int main() {
   TestParseSentencePieceMalformed();
   TestValidateBpeVocabulary();
   TestExportSentencePieceVocabularyEndToEnd();
+  TestLoadBpeVocabIndexAndSegmentation();
+  TestBpeDpTieBreakingAndPrefixPruning();
   return 0;
 }

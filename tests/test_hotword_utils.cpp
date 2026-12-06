@@ -6,11 +6,14 @@
 #include <ios>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/asr/model_manager.h"
+#include "common/notify/notification_bridge.h"
 #include "common/utils/file_utils.h"
 
 #include "daemon/asr/hotword_utils.h"
+#include "daemon/asr/local_asr_model_loader.h"
 
 namespace {
 
@@ -407,6 +410,179 @@ void TestValidateTransducerHotwordAssets() {
   TEST_ASSERT(error.empty());
 }
 
+void TestBpeHotwordAdaptationAndWarnings() {
+  using namespace vinput::daemon::asr;
+
+  auto temp_dir = vinput::file::ScopedTempDir::Create();
+  TEST_ASSERT(temp_dir != nullptr);
+
+  // X-ASR-style BPE vocab: single Chinese characters and fullwidth punctuation only appear with
+  // leading ▁.
+  const auto vocab_file = temp_dir->Path() / "xasr_bpe.vocab";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(vocab_file,
+                                                "<unk>\t0\n"
+                                                "\xe2\x96\x81\xe4\xbc\x9a\t-4.0\n" // ▁会
+                                                "\xe2\x96\x81\xe8\xaf\x9d\t-4.1\n" // ▁话
+                                                "\xe2\x96\x81\xe8\xaf\xad\t-4.2\n" // ▁语
+                                                "\xe2\x96\x81\xe9\x9f\xb3\t-4.3\n" // ▁音
+                                                "\xe2\x96\x81\xe8\xaf\x86\t-4.4\n" // ▁识
+                                                "\xe2\x96\x81\xe5\x88\xab\t-4.5\n" // ▁别
+                                                "\xe2\x96\x81\xe4\xbb\xa3\t-4.6\n" // ▁代
+                                                "\xe2\x96\x81\xe7\xa0\x81\t-4.7\n" // ▁码
+                                                "\xe2\x96\x81\xef\xbc\x8c\t-1.0\n" // ▁，
+                                                "\xe2\x96\x81\xe3\x80\x81\t-1.0\n" // ▁、
+                                                "\xe2\x96\x81:\t-1.0\n"            // ▁:
+                                                "\xe2\x96\x81"
+                                                "A\t-2.0\n"
+                                                "\xe2\x96\x81"
+                                                "B\t-2.0\n"
+                                                "\xe2\x96\x81"
+                                                "Cl\t-3.0\n"
+                                                "aude\t-3.1\n"
+                                                "a\t-3.2\n"
+                                                "b\t-3.2\n"
+                                                "c\t-3.2\n")
+                  .has_value());
+
+  const auto hw_file = temp_dir->Path() / "bpe_hotwords.txt";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(
+                  hw_file,
+                  "\xe4\xbc\x9a\xe8\xaf\x9d:3\n"                 // 会话:3 -> 会 话 :3
+                  "\xe4\xbc\x9a \xe8\xaf\x9d:2.5\n"              // 会 话:2.5 -> 会 话 :2.5
+                  "Claude\xe4\xbb\xa3\xe7\xa0\x81:4\n"           // Claude代码:4 -> Claude 代 码 :4
+                  "Claude\xef\xbc\x8c\xe4\xbc\x9a\xe8\xaf\x9d\n" // Claude，会话 -> Claude ， 会 话
+                  "A\xe3\x80\x81"
+                  "B\n"                                                // A、B -> A 、 B
+                  "\xe8\xaf\xad\xe9\x9f\xb3\xe8\xaf\x86\xe5\x88\xab\n" // 语音识别 -> 语 音 识 别
+                  "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe8\xaf\x9d:5\n") // ▁会 ▁话:5 preserved
+                  .has_value());
+
+  ModelInfo bpe_info;
+  bpe_info.model_config["modeling_unit"] = "bpe";
+  bpe_info.files["bpe_vocab"] = vocab_file.string();
+
+  auto adapted_res = LoadTransducerHotwordsForModel(bpe_info, hw_file.string());
+  TEST_ASSERT(adapted_res.has_value());
+  TEST_ASSERT(adapted_res->warnings.empty());
+  TEST_ASSERT(adapted_res->hotwords == "\xe4\xbc\x9a \xe8\xaf\x9d :3\n"
+                                       "\xe4\xbc\x9a \xe8\xaf\x9d :2.5\n"
+                                       "Claude \xe4\xbb\xa3 \xe7\xa0\x81 :4\n"
+                                       "Claude \xef\xbc\x8c \xe4\xbc\x9a \xe8\xaf\x9d\n"
+                                       "A \xe3\x80\x81 B\n"
+                                       "\xe8\xaf\xad \xe9\x9f\xb3 \xe8\xaf\x86 \xe5\x88\xab\n"
+                                       "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe8\xaf\x9d :5\n");
+
+  // Literal colon after a splittable char must NOT produce a ':'-prefixed token
+  const auto colon_hw = temp_dir->Path() / "colon_bpe.txt";
+  TEST_ASSERT(
+      vinput::file::AtomicWriteTextFile(colon_hw, "\xe4\xbc\x9a:abc\n").has_value()); // 会:abc
+  auto colon_res = LoadTransducerHotwordsForModel(bpe_info, colon_hw.string());
+  TEST_ASSERT(colon_res.has_value());
+  TEST_ASSERT(colon_res->hotwords == "\xe4\xbc\x9a:abc\n");
+  TEST_ASSERT(colon_res->warnings.size() == 1);
+
+  // Pretokenized line with missing piece emits warning while preserving text
+  const auto bad_pretok_hw = temp_dir->Path() / "bad_pretok.txt";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(
+                  bad_pretok_hw, "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe9\xbe\x98:3\n")
+                  .has_value()); // ▁会 ▁龘:3
+  auto bad_pretok_res = LoadTransducerHotwordsForModel(bpe_info, bad_pretok_hw.string());
+  TEST_ASSERT(bad_pretok_res.has_value());
+  TEST_ASSERT(bad_pretok_res->hotwords == "\xe2\x96\x81\xe4\xbc\x9a \xe2\x96\x81\xe9\xbe\x98 :3\n");
+  TEST_ASSERT(bad_pretok_res->warnings.size() == 1);
+  TEST_ASSERT(bad_pretok_res->warnings[0].find("\xe2\x96\x81\xe9\xbe\x98") != std::string::npos);
+
+  // Unmatched token emits a non-fatal warning
+  const auto oov_file = temp_dir->Path() / "oov_hotwords.txt";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(
+                  oov_file, "\xe4\xbc\x9a\xe8\xaf\x9d\xe9\xbe\x98:3\n") // 会话龘:3
+                  .has_value());
+  auto oov_res = LoadTransducerHotwordsForModel(bpe_info, oov_file.string());
+  TEST_ASSERT(oov_res.has_value());
+  TEST_ASSERT(oov_res->hotwords == "\xe4\xbc\x9a \xe8\xaf\x9d \xe9\xbe\x98 :3\n");
+  TEST_ASSERT(oov_res->warnings.size() == 1);
+  TEST_ASSERT(oov_res->warnings[0].find("\xe9\xbe\x98") != std::string::npos);
+
+  // NotifyLocalAsrWarnings emits a single daemon-native warning for 1 warning,
+  // and collapses multiple warnings into one summary popup so desktop notifications stay
+  // restrained.
+  std::vector<vinput::notify::Notification> delivered;
+  auto sink = [&delivered](const vinput::notify::Notification& n) { delivered.push_back(n); };
+  NotifyLocalAsrWarnings(oov_res->warnings, sink);
+  TEST_ASSERT(delivered.size() == 1);
+  TEST_ASSERT(delivered[0].level == vinput::notify::NotificationLevel::Warning);
+  TEST_ASSERT(delivered[0].body.find("\xe9\xbe\x98") != std::string::npos);
+
+  delivered.clear();
+  const std::vector<std::string> multi_warnings = {"warning one", "warning two", "warning three"};
+  NotifyLocalAsrWarnings(multi_warnings, sink);
+  TEST_ASSERT(delivered.size() == 1);
+  TEST_ASSERT(delivered[0].level == vinput::notify::NotificationLevel::Warning);
+  TEST_ASSERT(delivered[0].body.find('3') != std::string::npos);
+
+  // Vocab with multi-char Chinese merge leaves connected word intact
+  const auto merged_vocab = temp_dir->Path() / "merged_bpe.vocab";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(
+                  merged_vocab, "<unk>\t0\n\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-3.0\n")
+                  .has_value());
+  const auto simple_hw = temp_dir->Path() / "simple_bpe.txt";
+  TEST_ASSERT(
+      vinput::file::AtomicWriteTextFile(simple_hw, "\xe4\xbc\x9a\xe8\xaf\x9d:3\n").has_value());
+  ModelInfo merged_info;
+  merged_info.model_config["modeling_unit"] = "bpe";
+  merged_info.files["bpe_vocab"] = merged_vocab.string();
+  auto merged_res = LoadTransducerHotwordsForModel(merged_info, simple_hw.string());
+  TEST_ASSERT(merged_res.has_value());
+  TEST_ASSERT(merged_res->warnings.empty());
+  TEST_ASSERT(merged_res->hotwords == "\xe4\xbc\x9a\xe8\xaf\x9d :3\n");
+
+  // Non-bpe modeling unit skips BPE adaptation
+  ModelInfo cjkchar_info;
+  cjkchar_info.model_config["modeling_unit"] = "cjkchar";
+  auto non_bpe_res = LoadTransducerHotwordsForModel(cjkchar_info, simple_hw.string());
+  TEST_ASSERT(non_bpe_res.has_value());
+  TEST_ASSERT(non_bpe_res->warnings.empty());
+  TEST_ASSERT(non_bpe_res->hotwords == "\xe4\xbc\x9a\xe8\xaf\x9d :3\n");
+
+  // bpe modeling unit without bpe_vocab fails when hotwords exist
+  ModelInfo missing_vocab_info;
+  missing_vocab_info.model_config["modeling_unit"] = "bpe";
+  auto missing_vocab_res = LoadTransducerHotwordsForModel(missing_vocab_info, simple_hw.string());
+  TEST_ASSERT(!missing_vocab_res.has_value());
+  TEST_ASSERT(missing_vocab_res.error().find("requires model.bpe_vocab") != std::string::npos);
+}
+
+void TestBpeHotwordShorterTiePreservesValidWord() {
+  using namespace vinput::daemon::asr;
+
+  auto temp_dir = vinput::file::ScopedTempDir::Create();
+  TEST_ASSERT(temp_dir != nullptr);
+
+  // "会话音" is fully encodable via ▁会 (-1) + 话音 (-2) = -3, which ties with ▁会话 (-3) + 0.
+  // AdaptBpeWord must preserve "会话音" intact rather than splitting it into "会 话音" (<unk>).
+  const auto tie_vocab = temp_dir->Path() / "tie_bpe.vocab";
+  TEST_ASSERT(
+      vinput::file::AtomicWriteTextFile(tie_vocab,
+                                        "<unk>\t0\n"
+                                        "\xe2\x96\x81\xe4\xbc\x9a\t-1.0\n"             // ▁会
+                                        "\xe8\xaf\x9d\xe9\x9f\xb3\t-2.0\n"             // 话音
+                                        "\xe2\x96\x81\xe4\xbc\x9a\xe8\xaf\x9d\t-3.0\n" // ▁会话
+                                        )
+          .has_value());
+  const auto tie_hw = temp_dir->Path() / "tie_hw.txt";
+  TEST_ASSERT(vinput::file::AtomicWriteTextFile(tie_hw, "\xe4\xbc\x9a\xe8\xaf\x9d\xe9\x9f\xb3:3\n")
+                  .has_value());
+
+  ModelInfo info;
+  info.model_config["modeling_unit"] = "bpe";
+  info.files["bpe_vocab"] = tie_vocab.string();
+
+  auto res = LoadTransducerHotwordsForModel(info, tie_hw.string());
+  TEST_ASSERT(res.has_value());
+  TEST_ASSERT(res->warnings.empty());
+  TEST_ASSERT(res->hotwords == "\xe4\xbc\x9a\xe8\xaf\x9d\xe9\x9f\xb3 :3\n");
+}
+
 } // namespace
 
 int main() {
@@ -418,6 +594,8 @@ int main() {
   TestUtf8Validation();
   TestFileSizeLimit();
   TestValidateTransducerHotwordAssets();
+  TestBpeHotwordAdaptationAndWarnings();
+  TestBpeHotwordShorterTiePreservesValidWord();
 
   std::printf("All test_hotword_utils tests passed!\n");
   return 0;

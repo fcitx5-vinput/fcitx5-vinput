@@ -168,7 +168,9 @@ int main(int argc, char* argv[]) {
 
   auto startup_settings = LoadCoreConfig();
   NormalizeCoreConfig(&startup_settings);
-  vinput::daemon::asr::RecognitionSessionManager recognition_manager(&notification_bridge);
+  vinput::daemon::asr::RecognitionSessionManager recognition_manager(
+      &notification_bridge,
+      [&dbus](const vinput::notify::Notification& n) { dbus.EmitDesktopNotification(n); });
 
   std::string asr_disabled_reason;
   if (!recognition_manager.Initialize(startup_settings, &asr_disabled_reason)) {

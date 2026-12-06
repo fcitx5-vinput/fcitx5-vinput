@@ -19,6 +19,7 @@
 #include "common/config/core_config_types.h"
 #include "common/i18n.h"
 #include "common/json/json_access.h"
+#include "common/notify/notification_bridge.h"
 #include "common/utils/debug_log.h"
 #include "common/utils/string_utils.h"
 
@@ -277,6 +278,7 @@ struct StreamingRecognizerConfigContext {
   std::string hotwords_buf;
   std::string selected_hotwords_file;
   std::string normalized_transducer_hotwords;
+  std::vector<std::string> hotword_warnings;
   std::string p_provider;
   std::string p_decoding_method;
   bool use_hotwords_buf = false;
@@ -380,20 +382,21 @@ bool ResolveHotwordsBuffer(const ModelInfo& info, const AsrConfig& asr_config,
 
   ctx.selected_hotwords_file =
       !asr_config.hotwords_file.empty() ? asr_config.hotwords_file : ctx.f_hotwords_file;
-  bool hotwords_active = false;
   if (!ctx.selected_hotwords_file.empty()) {
-    if (!LoadTransducerHotwords(ctx.selected_hotwords_file, &ctx.normalized_transducer_hotwords,
-                                error)) {
+    auto loaded = LoadTransducerHotwordsForModel(info, ctx.selected_hotwords_file);
+    if (!loaded) {
+      if (error != nullptr) {
+        *error = std::move(loaded).error();
+      }
       return false;
     }
-    hotwords_active = !ctx.normalized_transducer_hotwords.empty();
-  } else if (!ctx.hotwords_buf.empty()) {
-    ctx.use_hotwords_buf = true;
-    hotwords_active = true;
+    ctx.normalized_transducer_hotwords = std::move(loaded->hotwords);
+    ctx.hotword_warnings = std::move(loaded->warnings);
+    return true;
   }
-
-  if (hotwords_active && !ValidateTransducerHotwordAssets(info, error)) {
-    return false;
+  if (!ctx.hotwords_buf.empty()) {
+    ctx.use_hotwords_buf = true;
+    return ValidateTransducerHotwordAssets(info, error);
   }
   return true;
 }
@@ -456,9 +459,10 @@ bool ConfigureModelFamily(const ModelInfo& info, const StreamingRecognizerConfig
 
 class SherpaStreamingBackend : public AsrBackend {
 public:
-  SherpaStreamingBackend(ModelInfo model_info, AsrConfig asr_config, std::string provider_id)
+  SherpaStreamingBackend(ModelInfo model_info, AsrConfig asr_config, std::string provider_id,
+                         vinput::notify::NotificationSink notification_sink)
       : model_info_(std::move(model_info)), asr_config_(std::move(asr_config)),
-        provider_id_(std::move(provider_id)) {}
+        provider_id_(std::move(provider_id)), notification_sink_(std::move(notification_sink)) {}
 
   SherpaStreamingBackend(const SherpaStreamingBackend&) = delete;
   SherpaStreamingBackend& operator=(const SherpaStreamingBackend&) = delete;
@@ -541,6 +545,7 @@ private:
     }
 
     recognizer_ = std::move(recognizer);
+    NotifyLocalAsrWarnings(ctx.hotword_warnings, notification_sink_);
 
     VLOG_INFO(
         "sherpa-onnx streaming ASR initialized successfully (family: {}, lang: {}, threads: {})",
@@ -579,15 +584,17 @@ private:
   ModelInfo model_info_;
   AsrConfig asr_config_;
   std::string provider_id_;
+  vinput::notify::NotificationSink notification_sink_;
   std::mutex recognizer_mutex_;
   std::optional<sherpa::OnlineRecognizer> recognizer_;
 };
 
 } // namespace
 
-std::unique_ptr<AsrBackend> CreateSherpaStreamingBackend(const LocalAsrProvider& provider,
-                                                         LocalAsrModelContext context,
-                                                         std::string* error) {
+std::unique_ptr<AsrBackend>
+CreateSherpaStreamingBackend(const LocalAsrProvider& provider, LocalAsrModelContext context,
+                             std::string* error,
+                             vinput::notify::NotificationSink notification_sink) {
   context.asr_config.vad_enabled = false;
   context.asr_config.vad_model_path.clear();
 
@@ -595,7 +602,7 @@ std::unique_ptr<AsrBackend> CreateSherpaStreamingBackend(const LocalAsrProvider&
     error->clear();
   }
   return std::make_unique<SherpaStreamingBackend>(context.info, std::move(context.asr_config),
-                                                  provider.id);
+                                                  provider.id, std::move(notification_sink));
 }
 
 } // namespace vinput::daemon::asr

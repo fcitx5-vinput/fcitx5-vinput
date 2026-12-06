@@ -15,6 +15,7 @@
 #include "common/config/core_config_view.h"
 #include "common/i18n.h"
 #include "common/json/json_access.h"
+#include "common/notify/notification_bridge.h"
 #include "common/utils/debug_log.h"
 #include "common/utils/time_utils.h"
 
@@ -102,8 +103,10 @@ void LogActiveBackend(const CoreConfig& config) {
 } // namespace
 
 RecognitionSessionManager::RecognitionSessionManager(
-    vinput::notify::NotificationBridge* notification_bridge)
-    : notification_bridge_(notification_bridge) {}
+    vinput::notify::NotificationBridge* notification_bridge,
+    vinput::notify::NotificationSink daemon_notification_sink)
+    : notification_bridge_(notification_bridge),
+      daemon_notification_sink_(std::move(daemon_notification_sink)) {}
 
 RecognitionSessionManager::~RecognitionSessionManager() {
   Shutdown();
@@ -123,7 +126,8 @@ bool RecognitionSessionManager::Initialize(const CoreConfig& settings,
 
   PreparedBackend prepared;
   std::string error;
-  if (!CreatePreparedBackend(settings, &prepared, &error, notification_bridge_)) {
+  if (!CreatePreparedBackend(settings, &prepared, &error, notification_bridge_,
+                             daemon_notification_sink_)) {
     {
       const std::scoped_lock lock(state_mutex_);
       ResetEffectiveBackendLocked();
@@ -262,7 +266,8 @@ void RecognitionSessionManager::Shutdown() {
 
 bool RecognitionSessionManager::CreatePreparedBackend(
     const CoreConfig& settings, PreparedBackend* prepared, std::string* error,
-    vinput::notify::NotificationBridge* notification_bridge) {
+    vinput::notify::NotificationBridge* notification_bridge,
+    vinput::notify::NotificationSink daemon_notification_sink) {
   if (prepared == nullptr) {
     if (error != nullptr) {
       *error = _("Prepared backend output is not available.");
@@ -273,8 +278,10 @@ bool RecognitionSessionManager::CreatePreparedBackend(
   LogActiveBackend(settings);
   const auto prepare_started_at = std::chrono::steady_clock::now();
   std::string create_error;
-  auto backend = std::shared_ptr<AsrBackend>(
-      CreateBackend(settings, &create_error, notification_bridge).release());
+  auto backend =
+      std::shared_ptr<AsrBackend>(CreateBackend(settings, &create_error, notification_bridge,
+                                                std::move(daemon_notification_sink))
+                                      .release());
   if (!backend) {
     if (error != nullptr) {
       *error = std::move(create_error);
@@ -343,8 +350,10 @@ bool RecognitionSessionManager::ActivatePreparedBackend(PreparedBackend prepared
 
 bool RecognitionSessionManager::CreatePreparedBackendForReload(
     const CoreConfig& settings, const std::string& signature, PreparedBackend* prepared,
-    std::string* error, vinput::notify::NotificationBridge* notification_bridge) {
-  if (!CreatePreparedBackend(settings, prepared, error, notification_bridge)) {
+    std::string* error, vinput::notify::NotificationBridge* notification_bridge,
+    vinput::notify::NotificationSink daemon_notification_sink) {
+  if (!CreatePreparedBackend(settings, prepared, error, notification_bridge,
+                             std::move(daemon_notification_sink))) {
     return false;
   }
   prepared->signature = signature;
@@ -408,6 +417,7 @@ void RecognitionSessionManager::ReloadWorkerMain() {
     CoreConfig settings;
     std::string signature;
     vinput::notify::NotificationBridge* bridge = nullptr;
+    vinput::notify::NotificationSink daemon_sink;
     {
       std::unique_lock<std::mutex> lock(state_mutex_);
       reload_cv_.wait(lock, [&]() { return reload_requested_ || !reload_worker_running_; });
@@ -418,6 +428,7 @@ void RecognitionSessionManager::ReloadWorkerMain() {
       settings = pending_settings_;
       signature = target_backend_signature_;
       bridge = notification_bridge_;
+      daemon_sink = daemon_notification_sink_;
       reload_requested_ = false;
       reload_in_progress_ = true;
     }
@@ -426,7 +437,8 @@ void RecognitionSessionManager::ReloadWorkerMain() {
     std::string error;
     const auto reload_started_at = std::chrono::steady_clock::now();
     VLOG_DEBUG("ASR backend reload worker started");
-    const bool ok = CreatePreparedBackendForReload(settings, signature, &prepared, &error, bridge);
+    const bool ok = CreatePreparedBackendForReload(settings, signature, &prepared, &error, bridge,
+                                                   std::move(daemon_sink));
     const auto reload_elapsed_ms = vinput::time::MillisecondsSince(reload_started_at);
 
     if (ok) {
