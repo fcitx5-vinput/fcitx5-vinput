@@ -27,10 +27,10 @@
 #include <vector>
 
 #include "common/asr/recognition_result.h"
-#include "common/config/vinput_config.h"
 #include "common/dbus/dbus_interface.h"
 #include "common/scene/postprocess_scene.h"
 
+#include "config/vinput_config.h"
 #include "dbus/status_poll_gate.h"
 #include "menu/palette_command.h"
 

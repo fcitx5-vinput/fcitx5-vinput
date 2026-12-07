@@ -21,7 +21,6 @@
 #include <utility>
 
 #include "common/config/core_config.h"
-#include "common/config/vinput_config.h"
 #include "common/i18n.h"
 #include "common/json/json_access.h"
 #include "common/scene/postprocess_scene.h"
@@ -30,6 +29,7 @@
 #include "common/utils/sandbox.h"
 #include "common/utils/time_utils.h"
 
+#include "config/vinput_config.h"
 #include "core/context_writer.h"
 #include "fcitx-config/rawconfig.h"
 #include "fcitx-utils/capabilityflags.h"

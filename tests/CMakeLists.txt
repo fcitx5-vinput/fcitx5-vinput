@@ -4,11 +4,13 @@
 vinput_add_test(test_pulse_target LIBS pulse_device)
 
 # 1. Addon integration & modifier key tests
-vinput_add_test(modifier_key_tests LIBS addon_core ENV "XDG_CONFIG_HOME=/tmp/vinput_test_cfg")
 vinput_add_test(test_status_poll_gate)
 target_include_directories(test_status_poll_gate PRIVATE ${CMAKE_SOURCE_DIR}/src/addon)
 
-vinput_add_test(test_async_context_writer LIBS addon_core)
+if (VINPUT_BUILD_FCITX5_ADDON)
+  vinput_add_test(modifier_key_tests LIBS addon_core ENV "XDG_CONFIG_HOME=/tmp/vinput_test_cfg")
+  vinput_add_test(test_async_context_writer LIBS addon_core)
+endif ()
 
 # 1. Daemon core component tests (linked against daemon_core static library)
 vinput_add_test(test_interpolation LIBS daemon_core)
@@ -91,6 +93,9 @@ target_include_directories(test_cli_commands PRIVATE ${CMAKE_SOURCE_DIR}/src)
 # 1. Config migration test (needs CMAKE_SOURCE_DIR definition)
 vinput_add_test(test_config_migration)
 target_compile_definitions(test_config_migration PRIVATE CMAKE_SOURCE_DIR_STR="${CMAKE_SOURCE_DIR}")
+if (TARGET fcitx_config_migration)
+  target_link_libraries(test_config_migration PRIVATE fcitx_config_migration)
+endif ()
 
 # 1. GUI utility tests (optional on Qt5/Qt6)
 if (VINPUT_QT_VERSION_MAJOR)

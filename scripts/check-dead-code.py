@@ -22,11 +22,14 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-PRODUCTION_BINARIES = (
+BASE_PRODUCTION_BINARIES = (
     "src/cli/vinput",
     "src/daemon/vinput-daemon",
-    "src/gui/vinput-gui",
-    "src/addon/fcitx5-vinput.so",
+)
+
+OPTIONAL_PRODUCTION_BINARIES = (
+    ("VINPUT_BUILD_GUI", "src/gui/vinput-gui"),
+    ("VINPUT_BUILD_FCITX5_ADDON", "src/addon/fcitx5-vinput.so"),
 )
 
 TRUTHY_CMAKE_VALUES = {"ON", "TRUE", "1", "YES"}
@@ -184,11 +187,20 @@ def collect_project_objects(build_dir: Path) -> list[Path]:
     return objects
 
 
+def expected_production_binaries(cache: dict[str, str]) -> list[str]:
+    """Return expected production binaries based on enabled CMake build options."""
+    expected = list(BASE_PRODUCTION_BINARIES)
+    for cache_key, rel_path in OPTIONAL_PRODUCTION_BINARIES:
+        if cache.get(cache_key, "ON").upper() in TRUTHY_CMAKE_VALUES:
+            expected.append(rel_path)
+    return expected
+
+
 def collect_binaries(build_dir: Path, cache: dict[str, str]) -> tuple[list[Path], list[Path]]:
     """Collect production ELF binaries and active CTest ELF executables."""
     prod_bins: list[Path] = []
     missing: list[str] = []
-    for rel in PRODUCTION_BINARIES:
+    for rel in expected_production_binaries(cache):
         candidate = build_dir / rel
         if is_elf_file(candidate):
             prod_bins.append(candidate)

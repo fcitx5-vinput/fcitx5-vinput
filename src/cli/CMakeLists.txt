@@ -43,6 +43,10 @@ target_link_libraries(
   cli_lib PUBLIC common pulse_device client_runtime CLI11::CLI11 unicodelib::unicodelib
 )
 
+if (TARGET fcitx_config_migration)
+  target_link_libraries(cli_lib PRIVATE fcitx_config_migration)
+endif ()
+
 add_executable(cli main.cpp)
 
 set_target_properties(cli PROPERTIES OUTPUT_NAME "vinput")

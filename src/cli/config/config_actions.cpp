@@ -16,6 +16,12 @@
 #include "cli/utils/editor_utils.h"
 #include "cli/utils/formatter.h"
 
+#include "config.h"
+
+#if VINPUT_BUILD_FCITX5_ADDON
+#include "addon/config/fcitx_config_migration.h"
+#endif
+
 int RunConfigDomainGet(const std::string& path, Formatter& fmt, const CliContext& ctx) {
   auto value_res = vinput::config::GetConfigValue(path);
   if (!value_res) {
@@ -64,7 +70,12 @@ int RunConfigDomainEdit(const std::string& target, Formatter& fmt, const CliCont
 }
 
 int RunConfigMigrate(bool dry_run, Formatter& fmt, const CliContext& ctx) {
+#if VINPUT_BUILD_FCITX5_ADDON
+  const auto report = vinput::migration::RunConfigMigration(dry_run, {}, {},
+                                                            vinput::addon::MigrateFcitxAddonConfig);
+#else
   const auto report = vinput::migration::RunConfigMigration(dry_run);
+#endif
 
   if (!report.error.empty()) {
     fmt.PrintError(report.error);

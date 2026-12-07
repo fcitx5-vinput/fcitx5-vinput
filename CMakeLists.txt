@@ -25,6 +25,7 @@ endif ()
 include(GNUInstallDirs)
 
 option(VINPUT_ENABLE_LOCAL_ASR "Build with sherpa-onnx local ASR support" ON)
+option(VINPUT_BUILD_FCITX5_ADDON "Build the Fcitx5 input method addon" ON)
 option(VINPUT_BUILD_GUI "Build the Qt5/Qt6 configuration GUI" ON)
 set(VINPUT_QT_MAJOR
     "auto"
@@ -39,9 +40,10 @@ if (NOT VINPUT_QT_MAJOR STREQUAL "auto"
 endif ()
 option(VINPUT_ENABLE_WERROR "Treat compiler warnings as errors" OFF)
 
-find_package(Fcitx5Core REQUIRED)
-find_package(Fcitx5Config REQUIRED)
-include("${FCITX_INSTALL_CMAKECONFIG_DIR}/Fcitx5Utils/Fcitx5CompilerSettings.cmake")
+if (VINPUT_BUILD_FCITX5_ADDON)
+  find_package(Fcitx5Core REQUIRED)
+  find_package(Fcitx5Config REQUIRED)
+endif ()
 
 # Compiler behavior, C++20 enforcement, diagnostics, and LTO
 include(cmake/CompilerSettings.cmake)
@@ -93,7 +95,9 @@ configure_file(${CMAKE_SOURCE_DIR}/src/common/config.h.in ${CMAKE_BINARY_DIR}/co
 add_subdirectory(data)
 add_subdirectory(src/common)
 add_subdirectory(src/daemon)
-add_subdirectory(src/addon)
+if (VINPUT_BUILD_FCITX5_ADDON)
+  add_subdirectory(src/addon)
+endif ()
 add_subdirectory(src/cli)
 if (VINPUT_BUILD_GUI)
   add_subdirectory(src/gui)

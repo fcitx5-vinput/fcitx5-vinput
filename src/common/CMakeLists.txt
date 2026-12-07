@@ -8,7 +8,6 @@ set(VINPUT_CONFIG_SOURCES
     config/core_config_json.cpp
     config/config_router.cpp
     config/config_migration.cpp
-    config/vinput_config.cpp
     scene/postprocess_scene.cpp
     llm/provider_model_cache.cpp
     client/client_manager.cpp
@@ -54,8 +53,7 @@ target_include_directories(config PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_BINARY_
 
 target_link_libraries(
   config
-  PUBLIC Fcitx5::Config
-         ${GETTEXT_LIBRARIES}
+  PUBLIC ${GETTEXT_LIBRARIES}
          3rdparty_fmt
          spdlog::spdlog_header_only
          subprocess::subprocess
