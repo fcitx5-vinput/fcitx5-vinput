@@ -138,12 +138,19 @@ jobs:
           - mode: full
             enable_local_asr: 'ON'
             build_fcitx5_addon: 'ON'
+            build_ibus_frontend: 'OFF'
           - mode: lite
             enable_local_asr: 'OFF'
             build_fcitx5_addon: 'ON'
+            build_ibus_frontend: 'OFF'
           - mode: headless-lite
             enable_local_asr: 'OFF'
             build_fcitx5_addon: 'OFF'
+            build_ibus_frontend: 'OFF'
+          - mode: ibus-lite
+            enable_local_asr: 'OFF'
+            build_fcitx5_addon: 'OFF'
+            build_ibus_frontend: 'ON'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -167,6 +174,9 @@ jobs:
             ./scripts/ci-install-build-deps.sh ubuntu24.04 --no-fcitx5
           else
             ./scripts/ci-install-build-deps.sh ubuntu24.04
+          fi
+          if [ "${{ matrix.build_ibus_frontend }}" = "ON" ]; then
+            sudo apt-get install -y libibus-1.0-dev
           fi
 
       - name: Check i18n
@@ -193,6 +203,7 @@ jobs:
             -DVINPUT_ENABLE_WERROR=ON \
             -DVINPUT_ENABLE_LOCAL_ASR=${{ matrix.enable_local_asr }} \
             -DVINPUT_BUILD_FCITX5_ADDON=${{ matrix.build_fcitx5_addon }} \
+            -DVINPUT_BUILD_IBUS_FRONTEND=${{ matrix.build_ibus_frontend }} \
             -DVINPUT_PACKAGE_HOMEPAGE_URL="${{ github.server_url }}/${{ github.repository }}" \
             -DVINPUT_RUNTIME_MODE=bundled
 
@@ -226,6 +237,9 @@ jobs:
               echo "Unexpected addon binary built when VINPUT_BUILD_FCITX5_ADDON=OFF" >&2
               exit 1
             fi
+          fi
+          if [ "${{ matrix.build_ibus_frontend }}" = "ON" ]; then
+            check_no_fcitx5 build/src/ibus/ibus-engine-vinput
           fi
 
       - name: Run unit test suite
