@@ -14,6 +14,7 @@ add_executable(
   ibus-engine-vinput
   dbus_client.cpp
   main.cpp
+  vinput_engine.cpp
 )
 
 target_link_libraries(
