@@ -1,0 +1,52 @@
+#pragma once
+
+#include <functional>
+#include <gio/gio.h>
+#include <string>
+
+#include "common/dbus/dbus_interface.h"
+
+namespace vinput::ibus {
+
+struct DaemonCallbacks {
+  std::function<void(vinput::dbus::Status)> on_status_changed;
+  std::function<void(const std::string&)> on_recognition_partial;
+  std::function<void(const std::string&)> on_recognition_result;
+  std::function<void(const std::string&)> on_error;
+};
+
+class DbusClient {
+public:
+  explicit DbusClient(DaemonCallbacks callbacks);
+  ~DbusClient();
+
+  DbusClient(const DbusClient&) = delete;
+  DbusClient& operator=(const DbusClient&) = delete;
+
+  bool Connect();
+  void Disconnect();
+
+  void StartRecording();
+  void StopRecording(const std::string& scene_id = {});
+  void CancelOperation(bool user_initiated = true);
+  void QueryStatus();
+
+private:
+  static void OnSignalReceived(GDBusConnection* connection, const gchar* sender_name,
+                               const gchar* object_path, const gchar* interface_name,
+                               const gchar* signal_name, GVariant* parameters, gpointer user_data);
+
+  static void OnAsyncCallFinished(GObject* source_object, GAsyncResult* res, gpointer user_data);
+  static void OnGetStatusFinished(GObject* source_object, GAsyncResult* res, gpointer user_data);
+
+  void HandleSignal(const char* signal_name, GVariant* parameters);
+  void CallAsync(const char* method_name, GVariant* parameters, GAsyncReadyCallback callback);
+  void ReportError(const std::string& message) const;
+
+  DaemonCallbacks callbacks_;
+  GDBusConnection* connection_ = nullptr;
+  guint signal_sub_id_ = 0;
+  GCancellable* cancellable_ = nullptr;
+};
+
+} // namespace vinput::ibus

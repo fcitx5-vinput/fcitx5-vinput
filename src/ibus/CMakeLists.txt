@@ -12,6 +12,7 @@ configure_file(
 
 add_executable(
   ibus-engine-vinput
+  dbus_client.cpp
   main.cpp
 )
 
