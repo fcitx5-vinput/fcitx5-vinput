@@ -27,6 +27,7 @@ public:
   void Disconnect();
 
   void StartRecording();
+  void StartCommandRecording(const std::string& selected_text);
   void StopRecording(const std::string& scene_id = {});
   void CancelOperation(bool user_initiated = true);
   void QueryStatus();

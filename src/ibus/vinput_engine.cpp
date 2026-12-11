@@ -1,36 +1,48 @@
 #include "ibus/vinput_engine.h"
 
+#include <algorithm>
+#include <chrono>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "common/asr/recognition_result.h"
+#include "common/config/core_config.h"
 #include "common/dbus/dbus_interface.h"
 
 #include "ibus/dbus_client.h"
 
 namespace {
 
+using SteadyClock = std::chrono::steady_clock;
 using vinput::dbus::Status;
 
-bool IsVoiceHotkey(guint keyval) {
-  return keyval == IBUS_KEY_Alt_R || keyval == IBUS_KEY_F9;
-}
+constexpr auto kHoldThreshold = std::chrono::milliseconds(300);
+constexpr guint kMenuPageSize = 9;
+
+enum class ActiveHotkey : std::uint8_t { None, Trigger, Command };
+
+struct MenuEntry {
+  std::string scene_id;
+  std::string label;
+};
 
 bool IsActiveStatus(Status status) {
   return status != Status::Idle && status != Status::Error;
 }
 
-const char* StatusPreeditText(Status status) {
+const char* StatusPreeditText(Status status, bool command_mode) {
   switch (status) {
   case Status::Starting:
     return "... Starting ...";
   case Status::Recording:
-    return "... Recording ...";
+    return command_mode ? "... Commanding ..." : "... Recording ...";
   case Status::Stopping:
   case Status::Inferring:
     return "... Recognizing ...";
   case Status::Postprocessing:
-    return "... Postprocessing ... (Esc: Cancel)";
+    return command_mode ? "... Applying command ... (Esc: Cancel)"
+                        : "... Postprocessing ... (Esc: Cancel)";
   case Status::Idle:
   case Status::Error:
     return "";
@@ -38,11 +50,47 @@ const char* StatusPreeditText(Status status) {
   return "";
 }
 
+std::string ExtractSelectedText(IBusEngine* engine) {
+  IBusText* text = nullptr;
+  guint cursor_pos = 0;
+  guint anchor_pos = 0;
+  ibus_engine_get_surrounding_text(engine, &text, &cursor_pos, &anchor_pos);
+  if (!text || cursor_pos == anchor_pos) {
+    return {};
+  }
+  const gchar* raw = ibus_text_get_text(text);
+  if (!raw) {
+    return {};
+  }
+  const guint start_char = std::min(cursor_pos, anchor_pos);
+  const guint end_char = std::max(cursor_pos, anchor_pos);
+  const gchar* start_ptr = g_utf8_offset_to_pointer(raw, start_char);
+  const gchar* end_ptr = g_utf8_offset_to_pointer(raw, end_char);
+  if (!start_ptr || !end_ptr || end_ptr <= start_ptr) {
+    return {};
+  }
+  return std::string(start_ptr, static_cast<std::size_t>(end_ptr - start_ptr));
+}
+
 struct EngineState {
   std::unique_ptr<vinput::ibus::DbusClient> dbus_client;
+  IBusLookupTable* lookup_table = nullptr;
+  std::vector<MenuEntry> menu_entries;
+  std::string active_scene;
   Status status = Status::Idle;
+  ActiveHotkey active_hotkey = ActiveHotkey::None;
+  SteadyClock::time_point press_time{};
   bool focused = false;
   bool hotkey_held = false;
+  bool command_mode = false;
+  bool menu_open = false;
+
+  ~EngineState() {
+    if (lookup_table) {
+      g_object_unref(lookup_table);
+      lookup_table = nullptr;
+    }
+  }
 };
 
 void UpdatePreedit(IBusEngine* engine, const std::string& text) {
@@ -75,6 +123,117 @@ G_DEFINE_TYPE(IBusVinputEngine, ibus_vinput_engine, IBUS_TYPE_ENGINE)
 
 namespace {
 
+void CloseMenu(IBusVinputEngine* self) {
+  auto* state = self->state;
+  if (!state || !state->menu_open) {
+    return;
+  }
+  state->menu_open = false;
+  state->menu_entries.clear();
+  ibus_engine_hide_lookup_table(IBUS_ENGINE(self));
+  ibus_engine_hide_preedit_text(IBUS_ENGINE(self));
+}
+
+void RefreshMenuDisplay(IBusVinputEngine* self) {
+  auto* state = self->state;
+  if (!state || !state->lookup_table) {
+    return;
+  }
+  UpdatePreedit(IBUS_ENGINE(self), "Vinput Scene (Shift_R / Esc: Close)");
+  ibus_engine_update_lookup_table(IBUS_ENGINE(self), state->lookup_table, TRUE);
+}
+
+void OpenSceneMenu(IBusVinputEngine* self) {
+  auto* state = self->state;
+  if (!state) {
+    return;
+  }
+  CoreConfig config = LoadCoreConfig();
+  state->active_scene = config.scenes.activeScene;
+  state->menu_entries.clear();
+  state->menu_entries.push_back({"", "None (Raw ASR)"});
+  for (const auto& def : config.scenes.definitions) {
+    const std::string label = def.label.empty() ? def.id : def.label;
+    state->menu_entries.push_back({def.id, label});
+  }
+
+  if (!state->lookup_table) {
+    state->lookup_table = ibus_lookup_table_new(kMenuPageSize, 0, TRUE, TRUE);
+    g_object_ref_sink(state->lookup_table);
+  }
+  ibus_lookup_table_clear(state->lookup_table);
+
+  guint active_index = 0;
+  for (std::size_t i = 0; i < state->menu_entries.size(); ++i) {
+    const auto& entry = state->menu_entries[i];
+    const bool is_active = entry.scene_id == state->active_scene;
+    if (is_active) {
+      active_index = static_cast<guint>(i);
+    }
+    const std::string display = is_active ? ("* " + entry.label) : entry.label;
+    ibus_lookup_table_append_candidate(state->lookup_table,
+                                       ibus_text_new_from_string(display.c_str()));
+  }
+  ibus_lookup_table_set_cursor_pos(state->lookup_table, active_index);
+  state->menu_open = true;
+  RefreshMenuDisplay(self);
+}
+
+void SelectMenuIndex(IBusVinputEngine* self, guint index) {
+  auto* state = self->state;
+  if (!state || index >= state->menu_entries.size()) {
+    return;
+  }
+  CoreConfig config = LoadCoreConfig();
+  config.scenes.activeScene = state->menu_entries[index].scene_id;
+  SaveCoreConfig(config);
+  state->active_scene = config.scenes.activeScene;
+  CloseMenu(self);
+}
+
+gboolean HandleMenuKeyEvent(IBusVinputEngine* self, guint keyval, gboolean is_release) {
+  auto* state = self->state;
+  if (!state || !state->menu_open || is_release) {
+    return state && state->menu_open ? TRUE : FALSE;
+  }
+  if (keyval == IBUS_KEY_Escape || keyval == IBUS_KEY_Shift_R) {
+    CloseMenu(self);
+    return TRUE;
+  }
+  if (keyval == IBUS_KEY_Up) {
+    ibus_lookup_table_cursor_up(state->lookup_table);
+    RefreshMenuDisplay(self);
+    return TRUE;
+  }
+  if (keyval == IBUS_KEY_Down) {
+    ibus_lookup_table_cursor_down(state->lookup_table);
+    RefreshMenuDisplay(self);
+    return TRUE;
+  }
+  if (keyval == IBUS_KEY_Page_Up || keyval == IBUS_KEY_KP_Page_Up) {
+    ibus_lookup_table_page_up(state->lookup_table);
+    RefreshMenuDisplay(self);
+    return TRUE;
+  }
+  if (keyval == IBUS_KEY_Page_Down || keyval == IBUS_KEY_KP_Page_Down) {
+    ibus_lookup_table_page_down(state->lookup_table);
+    RefreshMenuDisplay(self);
+    return TRUE;
+  }
+  if (keyval == IBUS_KEY_Return || keyval == IBUS_KEY_KP_Enter) {
+    SelectMenuIndex(self, ibus_lookup_table_get_cursor_pos(state->lookup_table));
+    return TRUE;
+  }
+  if (keyval >= IBUS_KEY_1 && keyval <= IBUS_KEY_9) {
+    const guint page_size = ibus_lookup_table_get_page_size(state->lookup_table);
+    const guint cursor = ibus_lookup_table_get_cursor_pos(state->lookup_table);
+    const guint page_start = (cursor / page_size) * page_size;
+    SelectMenuIndex(self, page_start + (keyval - IBUS_KEY_1));
+    return TRUE;
+  }
+  return TRUE;
+}
+
 void HandleStatusChanged(IBusVinputEngine* self, Status status) {
   auto* state = self->state;
   if (!state) {
@@ -86,13 +245,17 @@ void HandleStatusChanged(IBusVinputEngine* self, Status status) {
   }
   if (!IsActiveStatus(status)) {
     state->hotkey_held = false;
+    state->active_hotkey = ActiveHotkey::None;
+    state->command_mode = false;
   }
-  UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(status));
+  if (!state->menu_open) {
+    UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(status, state->command_mode));
+  }
 }
 
 void HandleRecognitionPartial(IBusVinputEngine* self, const std::string& text) {
   auto* state = self->state;
-  if (!state || !state->focused || !IsActiveStatus(state->status)) {
+  if (!state || !state->focused || state->menu_open || !IsActiveStatus(state->status)) {
     return;
   }
   if (!text.empty()) {
@@ -106,6 +269,8 @@ void HandleRecognitionResult(IBusVinputEngine* self, const std::string& payload)
     return;
   }
   state->hotkey_held = false;
+  state->active_hotkey = ActiveHotkey::None;
+  state->command_mode = false;
   state->status = Status::Idle;
   if (!state->focused) {
     return;
@@ -120,8 +285,10 @@ void HandleDaemonError(IBusVinputEngine* self, const std::string& message) {
     return;
   }
   state->hotkey_held = false;
+  state->active_hotkey = ActiveHotkey::None;
+  state->command_mode = false;
   state->status = Status::Error;
-  if (state->focused) {
+  if (state->focused && !state->menu_open) {
     UpdatePreedit(IBUS_ENGINE(self), message.empty() ? "Voice input daemon error." : message);
   }
 }
@@ -131,8 +298,11 @@ void CancelActiveSession(IBusVinputEngine* self, bool user_initiated) {
   if (!state) {
     return;
   }
+  CloseMenu(self);
   if (IsActiveStatus(state->status) || state->hotkey_held) {
     state->hotkey_held = false;
+    state->active_hotkey = ActiveHotkey::None;
+    state->command_mode = false;
     state->status = Status::Idle;
     if (state->dbus_client) {
       state->dbus_client->CancelOperation(user_initiated);
@@ -141,26 +311,53 @@ void CancelActiveSession(IBusVinputEngine* self, bool user_initiated) {
   ibus_engine_hide_preedit_text(IBUS_ENGINE(self));
 }
 
-gboolean HandleHotkeyEvent(IBusVinputEngine* self, gboolean is_release) {
+void StopCurrentRecording(IBusVinputEngine* self) {
+  auto* state = self->state;
+  if (!state || !state->dbus_client) {
+    return;
+  }
+  state->status = Status::Stopping;
+  UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(Status::Stopping, state->command_mode));
+  state->dbus_client->StopRecording(state->active_scene);
+}
+
+gboolean HandleVoiceHotkey(IBusVinputEngine* self, ActiveHotkey hotkey, gboolean is_release) {
   auto* state = self->state;
   if (!state || !state->dbus_client) {
     return FALSE;
   }
   if (!is_release) {
-    if (!state->hotkey_held && !IsActiveStatus(state->status)) {
+    if (state->hotkey_held) {
+      return TRUE;
+    }
+    if (state->status == Status::Starting || state->status == Status::Recording) {
+      if (state->active_hotkey == hotkey) {
+        StopCurrentRecording(self);
+      }
+      return TRUE;
+    }
+    if (!IsActiveStatus(state->status)) {
       state->hotkey_held = true;
+      state->active_hotkey = hotkey;
+      state->command_mode = (hotkey == ActiveHotkey::Command);
+      state->press_time = SteadyClock::now();
       state->status = Status::Starting;
-      UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(Status::Starting));
-      state->dbus_client->StartRecording();
+      UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(Status::Starting, state->command_mode));
+      if (state->command_mode) {
+        state->dbus_client->StartCommandRecording(ExtractSelectedText(IBUS_ENGINE(self)));
+      } else {
+        state->dbus_client->StartRecording();
+      }
     }
     return TRUE;
   }
-  if (state->hotkey_held) {
+
+  if (state->hotkey_held && state->active_hotkey == hotkey) {
     state->hotkey_held = false;
-    if (state->status == Status::Starting || state->status == Status::Recording) {
-      state->status = Status::Stopping;
-      UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(Status::Stopping));
-      state->dbus_client->StopRecording();
+    const auto held = SteadyClock::now() - state->press_time;
+    if (held >= kHoldThreshold &&
+        (state->status == Status::Starting || state->status == Status::Recording)) {
+      StopCurrentRecording(self);
     }
     return TRUE;
   }
@@ -175,16 +372,24 @@ gboolean OnProcessKeyEvent(IBusEngine* engine, guint keyval, guint /*keycode*/, 
   }
 
   const gboolean is_release = (modifiers & IBUS_RELEASE_MASK) != 0;
-  if (IsVoiceHotkey(keyval)) {
-    return HandleHotkeyEvent(self, is_release);
+  if (state->menu_open) {
+    return HandleMenuKeyEvent(self, keyval, is_release);
   }
-
+  if (keyval == IBUS_KEY_Alt_R) {
+    return HandleVoiceHotkey(self, ActiveHotkey::Trigger, is_release);
+  }
+  if (keyval == IBUS_KEY_Control_R) {
+    return HandleVoiceHotkey(self, ActiveHotkey::Command, is_release);
+  }
+  if (!is_release && keyval == IBUS_KEY_Shift_R && !IsActiveStatus(state->status)) {
+    OpenSceneMenu(self);
+    return TRUE;
+  }
   if (!is_release && keyval == IBUS_KEY_Escape &&
       (IsActiveStatus(state->status) || state->hotkey_held)) {
     CancelActiveSession(self, true);
     return TRUE;
   }
-
   return FALSE;
 }
 
@@ -192,6 +397,7 @@ void OnFocusIn(IBusEngine* engine) {
   auto* self = IBUS_VINPUT_ENGINE(engine);
   if (self->state) {
     self->state->focused = true;
+    self->state->active_scene = LoadCoreConfig().scenes.activeScene;
     if (self->state->dbus_client) {
       self->state->dbus_client->QueryStatus();
     }

@@ -70,6 +70,11 @@ void DbusClient::StartRecording() {
   CallAsync(vinput::dbus::kMethodStartRecording, nullptr, &DbusClient::OnAsyncCallFinished);
 }
 
+void DbusClient::StartCommandRecording(const std::string& selected_text) {
+  CallAsync(vinput::dbus::kMethodStartCommandRecording, g_variant_new("(s)", selected_text.c_str()),
+            &DbusClient::OnAsyncCallFinished);
+}
+
 void DbusClient::StopRecording(const std::string& scene_id) {
   CallAsync(vinput::dbus::kMethodStopRecording, g_variant_new("(s)", scene_id.c_str()),
             &DbusClient::OnAsyncCallFinished);
