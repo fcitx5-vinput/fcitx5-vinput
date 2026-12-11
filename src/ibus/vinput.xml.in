@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+  <name>org.freedesktop.IBus.Vinput</name>
+  <description>Vinput Voice Input Engine</description>
+  <exec>@VINPUT_IBUS_ENGINE_EXECUTABLE@ --ibus</exec>
+  <version>@PROJECT_VERSION@</version>
+  <author>Vinput Contributors</author>
+  <license>GPL-3.0-or-later</license>
+  <homepage>https://github.com/fcitx5-vinput/fcitx5-vinput</homepage>
+  <textdomain>fcitx5-vinput</textdomain>
+  <engines>
+    <engine>
+      <name>vinput</name>
+      <language>zh</language>
+      <license>GPL-3.0-or-later</license>
+      <author>Vinput Contributors</author>
+      <icon>audio-input-microphone</icon>
+      <layout>default</layout>
+      <longname>Vinput Voice Input</longname>
+      <description>Voice input frontend for vinput-daemon</description>
+      <rank>0</rank>
+    </engine>
+  </engines>
+</component>

@@ -26,6 +26,7 @@ include(GNUInstallDirs)
 
 option(VINPUT_ENABLE_LOCAL_ASR "Build with sherpa-onnx local ASR support" ON)
 option(VINPUT_BUILD_FCITX5_ADDON "Build the Fcitx5 input method addon" ON)
+option(VINPUT_BUILD_IBUS_FRONTEND "Build the IBus input method frontend" OFF)
 option(VINPUT_BUILD_GUI "Build the Qt5/Qt6 configuration GUI" ON)
 set(VINPUT_QT_MAJOR
     "auto"
@@ -97,6 +98,9 @@ add_subdirectory(src/common)
 add_subdirectory(src/daemon)
 if (VINPUT_BUILD_FCITX5_ADDON)
   add_subdirectory(src/addon)
+endif ()
+if (VINPUT_BUILD_IBUS_FRONTEND)
+  add_subdirectory(src/ibus)
 endif ()
 add_subdirectory(src/cli)
 if (VINPUT_BUILD_GUI)

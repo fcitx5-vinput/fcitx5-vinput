@@ -1,0 +1,27 @@
+set(VINPUT_IBUS_COMPONENT_DIR
+    "${CMAKE_INSTALL_DATAROOTDIR}/ibus/component"
+    CACHE PATH "Install directory for the IBus component XML descriptor"
+)
+set(VINPUT_IBUS_ENGINE_EXECUTABLE "${CMAKE_INSTALL_FULL_LIBEXECDIR}/ibus-engine-vinput")
+
+configure_file(
+  ${CMAKE_CURRENT_SOURCE_DIR}/vinput.xml.in
+  ${CMAKE_CURRENT_BINARY_DIR}/vinput.xml
+  @ONLY
+)
+
+add_executable(
+  ibus-engine-vinput
+  main.cpp
+)
+
+target_link_libraries(
+  ibus-engine-vinput
+  PRIVATE vinput-common PkgConfig::IBUS
+)
+
+install(TARGETS ibus-engine-vinput DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}")
+install(
+  FILES ${CMAKE_CURRENT_BINARY_DIR}/vinput.xml
+  DESTINATION "${VINPUT_IBUS_COMPONENT_DIR}"
+)

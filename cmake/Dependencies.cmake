@@ -16,6 +16,10 @@ pkg_check_modules(SDBUS REQUIRED IMPORTED_TARGET libsystemd)
 # Import PulseAudio client library via pkg-config
 pkg_check_modules(PULSEAUDIO REQUIRED IMPORTED_TARGET libpulse)
 
+if (VINPUT_BUILD_IBUS_FRONTEND)
+  pkg_check_modules(IBUS REQUIRED IMPORTED_TARGET ibus-1.0 gio-2.0)
+endif ()
+
 # Resolve Qt6 or Qt5 (>= 5.12) in root directory scope (never inside a function) so subdirectories
 # (src/gui, tests) inherit Qt*Core_VERSION_* and QT_DEFAULT_MAJOR_VERSION natively for AUTOMOC and
 # Qt CMake macros.
