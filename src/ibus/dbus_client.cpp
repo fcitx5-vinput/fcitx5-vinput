@@ -67,25 +67,30 @@ void DbusClient::Disconnect() {
 }
 
 void DbusClient::StartRecording() {
+  ++status_epoch_;
   CallAsync(vinput::dbus::kMethodStartRecording, nullptr, &DbusClient::OnAsyncCallFinished);
 }
 
 void DbusClient::StartCommandRecording(const std::string& selected_text) {
+  ++status_epoch_;
   CallAsync(vinput::dbus::kMethodStartCommandRecording, g_variant_new("(s)", selected_text.c_str()),
             &DbusClient::OnAsyncCallFinished);
 }
 
 void DbusClient::StopRecording(const std::string& scene_id) {
+  ++status_epoch_;
   CallAsync(vinput::dbus::kMethodStopRecording, g_variant_new("(s)", scene_id.c_str()),
             &DbusClient::OnAsyncCallFinished);
 }
 
-void DbusClient::CancelOperation(bool user_initiated) {
+void DbusClient::CancelOperation(bool commit_raw_text) {
+  ++status_epoch_;
   CallAsync(vinput::dbus::kMethodCancelOperation,
-            g_variant_new("(b)", user_initiated ? TRUE : FALSE), &DbusClient::OnAsyncCallFinished);
+            g_variant_new("(b)", commit_raw_text ? TRUE : FALSE), &DbusClient::OnAsyncCallFinished);
 }
 
 void DbusClient::QueryStatus() {
+  pending_status_query_epoch_ = status_epoch_;
   CallAsync(vinput::dbus::kMethodGetStatus, nullptr, &DbusClient::OnGetStatusFinished);
 }
 
@@ -116,6 +121,7 @@ void DbusClient::OnSignalReceived(GDBusConnection* /*connection*/, const gchar* 
 
 void DbusClient::HandleSignal(const char* signal_name, GVariant* parameters) {
   if (std::strcmp(signal_name, vinput::dbus::kSignalStatusChanged) == 0) {
+    ++status_epoch_;
     if (callbacks_.on_status_changed) {
       callbacks_.on_status_changed(vinput::dbus::StringToStatus(ExtractSingleString(parameters)));
     }
@@ -172,7 +178,8 @@ void DbusClient::OnGetStatusFinished(GObject* source_object, GAsyncResult* res,
 
   const std::string status_str = ExtractSingleString(result);
   g_variant_unref(result);
-  if (self && self->callbacks_.on_status_changed) {
+  if (self && self->pending_status_query_epoch_ == self->status_epoch_ &&
+      self->callbacks_.on_status_changed) {
     self->callbacks_.on_status_changed(vinput::dbus::StringToStatus(status_str));
   }
 }

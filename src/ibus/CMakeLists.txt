@@ -17,9 +17,11 @@ add_executable(
   vinput_engine.cpp
 )
 
+target_include_directories(ibus-engine-vinput PRIVATE "${CMAKE_SOURCE_DIR}/src")
+
 target_link_libraries(
   ibus-engine-vinput
-  PRIVATE vinput-common PkgConfig::IBUS
+  PRIVATE common config PkgConfig::IBUS
 )
 
 install(TARGETS ibus-engine-vinput DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}")

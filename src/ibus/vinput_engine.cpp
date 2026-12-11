@@ -17,7 +17,7 @@ namespace {
 using SteadyClock = std::chrono::steady_clock;
 using vinput::dbus::Status;
 
-constexpr auto kHoldThreshold = std::chrono::milliseconds(300);
+constexpr auto kHoldThreshold = std::chrono::milliseconds(200);
 constexpr guint kMenuPageSize = 9;
 
 enum class ActiveHotkey : std::uint8_t { None, Trigger, Command };
@@ -84,6 +84,7 @@ struct EngineState {
   bool hotkey_held = false;
   bool command_mode = false;
   bool menu_open = false;
+  bool expecting_result = false;
 
   ~EngineState() {
     if (lookup_table) {
@@ -268,11 +269,13 @@ void HandleRecognitionResult(IBusVinputEngine* self, const std::string& payload)
   if (!state) {
     return;
   }
+  const bool should_commit = state->focused && state->expecting_result;
   state->hotkey_held = false;
   state->active_hotkey = ActiveHotkey::None;
   state->command_mode = false;
+  state->expecting_result = false;
   state->status = Status::Idle;
-  if (!state->focused) {
+  if (!should_commit) {
     return;
   }
   const auto parsed = vinput::result::Parse(payload);
@@ -287,13 +290,14 @@ void HandleDaemonError(IBusVinputEngine* self, const std::string& message) {
   state->hotkey_held = false;
   state->active_hotkey = ActiveHotkey::None;
   state->command_mode = false;
+  state->expecting_result = false;
   state->status = Status::Error;
   if (state->focused && !state->menu_open) {
     UpdatePreedit(IBUS_ENGINE(self), message.empty() ? "Voice input daemon error." : message);
   }
 }
 
-void CancelActiveSession(IBusVinputEngine* self, bool user_initiated) {
+void CancelActiveSession(IBusVinputEngine* self, bool commit_raw_text) {
   auto* state = self->state;
   if (!state) {
     return;
@@ -303,12 +307,15 @@ void CancelActiveSession(IBusVinputEngine* self, bool user_initiated) {
     state->hotkey_held = false;
     state->active_hotkey = ActiveHotkey::None;
     state->command_mode = false;
+    state->expecting_result = commit_raw_text;
     state->status = Status::Idle;
     if (state->dbus_client) {
-      state->dbus_client->CancelOperation(user_initiated);
+      state->dbus_client->CancelOperation(commit_raw_text);
     }
   }
-  ibus_engine_hide_preedit_text(IBUS_ENGINE(self));
+  if (!commit_raw_text) {
+    ibus_engine_hide_preedit_text(IBUS_ENGINE(self));
+  }
 }
 
 void StopCurrentRecording(IBusVinputEngine* self) {
@@ -340,6 +347,7 @@ gboolean HandleVoiceHotkey(IBusVinputEngine* self, ActiveHotkey hotkey, gboolean
       state->hotkey_held = true;
       state->active_hotkey = hotkey;
       state->command_mode = (hotkey == ActiveHotkey::Command);
+      state->expecting_result = true;
       state->press_time = SteadyClock::now();
       state->status = Status::Starting;
       UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(Status::Starting, state->command_mode));
@@ -387,6 +395,11 @@ gboolean OnProcessKeyEvent(IBusEngine* engine, guint keyval, guint /*keycode*/, 
   }
   if (!is_release && keyval == IBUS_KEY_Escape &&
       (IsActiveStatus(state->status) || state->hotkey_held)) {
+    CancelActiveSession(self, false);
+    return TRUE;
+  }
+  if (!is_release && (keyval == IBUS_KEY_Return || keyval == IBUS_KEY_KP_Enter) &&
+      state->status == Status::Postprocessing) {
     CancelActiveSession(self, true);
     return TRUE;
   }

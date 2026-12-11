@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <gio/gio.h>
 #include <string>
@@ -29,7 +30,7 @@ public:
   void StartRecording();
   void StartCommandRecording(const std::string& selected_text);
   void StopRecording(const std::string& scene_id = {});
-  void CancelOperation(bool user_initiated = true);
+  void CancelOperation(bool commit_raw_text = false);
   void QueryStatus();
 
 private:
@@ -48,6 +49,8 @@ private:
   GDBusConnection* connection_ = nullptr;
   guint signal_sub_id_ = 0;
   GCancellable* cancellable_ = nullptr;
+  std::uint64_t status_epoch_ = 0;
+  std::uint64_t pending_status_query_epoch_ = 0;
 };
 
 } // namespace vinput::ibus
