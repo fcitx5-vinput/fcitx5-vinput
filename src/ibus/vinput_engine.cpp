@@ -9,6 +9,7 @@
 #include "common/asr/recognition_result.h"
 #include "common/config/core_config.h"
 #include "common/dbus/dbus_interface.h"
+#include "common/scene/postprocess_scene.h"
 
 #include "ibus/dbus_client.h"
 
@@ -42,7 +43,7 @@ const char* StatusPreeditText(Status status, bool command_mode) {
     return "... Recognizing ...";
   case Status::Postprocessing:
     return command_mode ? "... Applying command ... (Esc: Cancel)"
-                        : "... Postprocessing ... (Esc: Cancel)";
+                        : "... Postprocessing ... (Enter: Use raw ASR text, Esc: Cancel)";
   case Status::Idle:
   case Status::Error:
     return "";
@@ -85,6 +86,7 @@ struct EngineState {
   bool command_mode = false;
   bool menu_open = false;
   bool expecting_result = false;
+  bool shift_r_pending = false;
 
   ~EngineState() {
     if (lookup_table) {
@@ -120,6 +122,10 @@ struct _IBusVinputEngine {
   EngineState* state;
 };
 
+struct _IBusVinputEngineClass {
+  IBusEngineClass parent_class;
+};
+
 G_DEFINE_TYPE(IBusVinputEngine, ibus_vinput_engine, IBUS_TYPE_ENGINE)
 
 namespace {
@@ -152,10 +158,12 @@ void OpenSceneMenu(IBusVinputEngine* self) {
   CoreConfig config = LoadCoreConfig();
   state->active_scene = config.scenes.activeScene;
   state->menu_entries.clear();
-  state->menu_entries.push_back({"", "None (Raw ASR)"});
   for (const auto& def : config.scenes.definitions) {
     const std::string label = def.label.empty() ? def.id : def.label;
     state->menu_entries.push_back({def.id, label});
+  }
+  if (state->menu_entries.empty()) {
+    state->menu_entries.push_back({std::string(vinput::scene::kRawSceneId), "Raw ASR"});
   }
 
   if (!state->lookup_table) {
@@ -187,7 +195,10 @@ void SelectMenuIndex(IBusVinputEngine* self, guint index) {
   }
   CoreConfig config = LoadCoreConfig();
   config.scenes.activeScene = state->menu_entries[index].scene_id;
-  SaveCoreConfig(config);
+  if (!SaveCoreConfig(config)) {
+    UpdatePreedit(IBUS_ENGINE(self), "Failed to save scene config (Esc: Close)");
+    return;
+  }
   state->active_scene = config.scenes.activeScene;
   CloseMenu(self);
 }
@@ -303,6 +314,9 @@ void CancelActiveSession(IBusVinputEngine* self, bool commit_raw_text) {
     return;
   }
   CloseMenu(self);
+  if (!commit_raw_text) {
+    state->expecting_result = false;
+  }
   if (IsActiveStatus(state->status) || state->hotkey_held) {
     state->hotkey_held = false;
     state->active_hotkey = ActiveHotkey::None;
@@ -383,15 +397,30 @@ gboolean OnProcessKeyEvent(IBusEngine* engine, guint keyval, guint /*keycode*/, 
   if (state->menu_open) {
     return HandleMenuKeyEvent(self, keyval, is_release);
   }
+  if (keyval == IBUS_KEY_Shift_R) {
+    if (!is_release) {
+      state->shift_r_pending = !IsActiveStatus(state->status);
+      return FALSE;
+    }
+    if (state->shift_r_pending && !IsActiveStatus(state->status)) {
+      state->shift_r_pending = false;
+      OpenSceneMenu(self);
+      return TRUE;
+    }
+    state->shift_r_pending = false;
+    return FALSE;
+  }
+  state->shift_r_pending = false;
+
   if (keyval == IBUS_KEY_Alt_R) {
     return HandleVoiceHotkey(self, ActiveHotkey::Trigger, is_release);
   }
   if (keyval == IBUS_KEY_Control_R) {
     return HandleVoiceHotkey(self, ActiveHotkey::Command, is_release);
   }
-  if (!is_release && keyval == IBUS_KEY_Shift_R && !IsActiveStatus(state->status)) {
-    OpenSceneMenu(self);
-    return TRUE;
+  if (!is_release && state->hotkey_held) {
+    CancelActiveSession(self, false);
+    return FALSE;
   }
   if (!is_release && keyval == IBUS_KEY_Escape &&
       (IsActiveStatus(state->status) || state->hotkey_held)) {
@@ -399,11 +428,19 @@ gboolean OnProcessKeyEvent(IBusEngine* engine, guint keyval, guint /*keycode*/, 
     return TRUE;
   }
   if (!is_release && (keyval == IBUS_KEY_Return || keyval == IBUS_KEY_KP_Enter) &&
-      state->status == Status::Postprocessing) {
+      !state->command_mode && state->status == Status::Postprocessing) {
     CancelActiveSession(self, true);
     return TRUE;
   }
   return FALSE;
+}
+
+void OnEnable(IBusEngine* engine) {
+  IBusText* text = nullptr;
+  guint cursor_pos = 0;
+  guint anchor_pos = 0;
+  ibus_engine_get_surrounding_text(engine, &text, &cursor_pos, &anchor_pos);
+  IBUS_ENGINE_CLASS(ibus_vinput_engine_parent_class)->enable(engine);
 }
 
 void OnFocusIn(IBusEngine* engine) {
@@ -459,6 +496,7 @@ static void ibus_vinput_engine_class_init(IBusVinputEngineClass* klass) {
 
   IBusEngineClass* engine_class = IBUS_ENGINE_CLASS(klass);
   engine_class->process_key_event = OnProcessKeyEvent;
+  engine_class->enable = OnEnable;
   engine_class->focus_in = OnFocusIn;
   engine_class->focus_out = OnFocusOut;
   engine_class->reset = OnReset;
