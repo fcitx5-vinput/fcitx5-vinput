@@ -6,11 +6,11 @@
 namespace vinput::gui {
 
 struct ImEnvSnapshot {
-  std::string qt_im_module;
-  std::string xmodifiers;
-  std::string wayland_display;
-  std::string xdg_session_type;
-  std::string qt_qpa_platform;
+  std::string qt_im_module{};
+  std::string xmodifiers{};
+  std::string wayland_display{};
+  std::string xdg_session_type{};
+  std::string qt_qpa_platform{};
 };
 
 struct ActiveImBus {
