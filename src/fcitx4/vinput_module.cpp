@@ -55,6 +55,7 @@ struct VinputModule {
   bool expecting_result = false;
   bool owns_session = false;
   bool shift_r_pending = false;
+  std::uint32_t pending_cancel_idle = 0;
   uint64_t dbus_timeout_id = 0;
 };
 
@@ -309,6 +310,15 @@ void HandleStatusChanged(VinputModule* mod, Status status) {
   if (!mod) {
     return;
   }
+  if (status == Status::Idle && mod->pending_cancel_idle > 0) {
+    --mod->pending_cancel_idle;
+    if (mod->owns_session || mod->hotkey_held) {
+      return;
+    }
+  }
+  if (IsActiveStatus(status)) {
+    mod->pending_cancel_idle = 0;
+  }
   mod->status = status;
   if (!IsActiveStatus(status)) {
     mod->hotkey_held = false;
@@ -356,6 +366,7 @@ void HandleDaemonError(VinputModule* mod, const std::string& message) {
   mod->command_mode = false;
   mod->expecting_result = false;
   mod->owns_session = false;
+  mod->pending_cancel_idle = 0;
   mod->status = Status::Error;
   if (!mod->menu_open) {
     UpdatePreedit(mod->instance,
@@ -382,6 +393,7 @@ void CancelActiveSession(VinputModule* mod, bool commit_raw_text, bool force_can
     mod->expecting_result = commit_raw_text;
     mod->status = Status::Idle;
     if (mod->dbus_client) {
+      ++mod->pending_cancel_idle;
       mod->dbus_client->CancelOperation(commit_raw_text);
     }
   }
