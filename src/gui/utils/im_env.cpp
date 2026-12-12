@@ -171,19 +171,8 @@ std::optional<std::string> ExtractPlatformArg(int argc, const char* const* argv)
       continue;
     }
     const std::string_view arg(argv[i]);
-    if (arg == "--") {
-      break;
-    }
     if ((arg == "-platform" || arg == "--platform") && i + 1 < argc && argv[i + 1] != nullptr) {
       platform = std::string(argv[++i]);
-      continue;
-    }
-    constexpr std::string_view kShortPrefix = "-platform=";
-    constexpr std::string_view kLongPrefix = "--platform=";
-    if (arg.starts_with(kShortPrefix)) {
-      platform = std::string(arg.substr(kShortPrefix.size()));
-    } else if (arg.starts_with(kLongPrefix)) {
-      platform = std::string(arg.substr(kLongPrefix.size()));
     }
   }
   return platform;

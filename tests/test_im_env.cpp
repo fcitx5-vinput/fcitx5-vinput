@@ -119,11 +119,15 @@ void TestExtractPlatformArg() {
   const std::array<const char*, 3> argv1 = {"vinput-gui", "-platform", "xcb"};
   TEST_ASSERT(ExtractPlatformArg(static_cast<int>(argv1.size()), argv1.data()) == "xcb");
 
-  const std::array<const char*, 3> argv2 = {"vinput-gui", "-platform=wayland", "--platform=xcb:0"};
+  const std::array<const char*, 5> argv2 = {"vinput-gui", "-platform", "wayland", "--platform",
+                                            "xcb:0"};
   TEST_ASSERT(ExtractPlatformArg(static_cast<int>(argv2.size()), argv2.data()) == "xcb:0");
 
   const std::array<const char*, 4> argv3 = {"vinput-gui", "--", "-platform", "xcb"};
-  TEST_ASSERT(!ExtractPlatformArg(static_cast<int>(argv3.size()), argv3.data()).has_value());
+  TEST_ASSERT(ExtractPlatformArg(static_cast<int>(argv3.size()), argv3.data()) == "xcb");
+
+  const std::array<const char*, 3> argv4 = {"vinput-gui", "-platform=wayland", "--platform=xcb"};
+  TEST_ASSERT(!ExtractPlatformArg(static_cast<int>(argv4.size()), argv4.data()).has_value());
 }
 
 } // namespace
