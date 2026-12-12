@@ -15,7 +15,7 @@ namespace vinput::gui {
 
 namespace {
 
-constexpr std::uint64_t kProbeTimeoutUsec = 500ULL * 1000ULL;
+constexpr std::uint64_t kProbeTimeoutUsec = 200ULL * 1000ULL;
 
 struct SdBusDeleter {
   void operator()(sd_bus* bus) const noexcept {
@@ -54,7 +54,7 @@ bool IsForcedXcbPlatform(std::string_view qt_qpa_platform) {
   if (qt_qpa_platform.empty()) {
     return false;
   }
-  const std::size_t sep = qt_qpa_platform.find_first_of(";,");
+  const std::size_t sep = qt_qpa_platform.find_first_of(";,:");
   const std::string_view first =
       (sep == std::string_view::npos) ? qt_qpa_platform : qt_qpa_platform.substr(0, sep);
   return ToLowerAscii(first) == "xcb";
@@ -161,6 +161,34 @@ ImEnvDecision ResolveImEnvironment(const ImEnvSnapshot& env, const ActiveImBus& 
   return decision;
 }
 
+std::optional<std::string> ExtractPlatformArg(int argc, const char* const* argv) {
+  if (argc <= 1 || argv == nullptr) {
+    return std::nullopt;
+  }
+  std::optional<std::string> platform;
+  for (int i = 1; i < argc; ++i) {
+    if (argv[i] == nullptr) {
+      continue;
+    }
+    const std::string_view arg(argv[i]);
+    if (arg == "--") {
+      break;
+    }
+    if ((arg == "-platform" || arg == "--platform") && i + 1 < argc && argv[i + 1] != nullptr) {
+      platform = std::string(argv[++i]);
+      continue;
+    }
+    constexpr std::string_view kShortPrefix = "-platform=";
+    constexpr std::string_view kLongPrefix = "--platform=";
+    if (arg.starts_with(kShortPrefix)) {
+      platform = std::string(arg.substr(kShortPrefix.size()));
+    } else if (arg.starts_with(kLongPrefix)) {
+      platform = std::string(arg.substr(kLongPrefix.size()));
+    }
+  }
+  return platform;
+}
+
 ActiveImBus ProbeActiveImBus() {
   ActiveImBus result;
   sd_bus* raw_bus = nullptr;
@@ -174,13 +202,14 @@ ActiveImBus ProbeActiveImBus() {
   return result;
 }
 
-void ApplyImEnvironment() {
+void ApplyImEnvironment(int argc, const char* const* argv) {
+  const std::optional<std::string> cli_platform = ExtractPlatformArg(argc, argv);
   const ImEnvSnapshot env{
       .qt_im_module = ReadEnv("QT_IM_MODULE"),
       .xmodifiers = ReadEnv("XMODIFIERS"),
       .wayland_display = ReadEnv("WAYLAND_DISPLAY"),
       .xdg_session_type = ReadEnv("XDG_SESSION_TYPE"),
-      .qt_qpa_platform = ReadEnv("QT_QPA_PLATFORM"),
+      .qt_qpa_platform = cli_platform.has_value() ? *cli_platform : ReadEnv("QT_QPA_PLATFORM"),
   };
   const ActiveImBus bus = NeedsImBusProbe(env) ? ProbeActiveImBus() : ActiveImBus{};
   const ImEnvDecision decision = ResolveImEnvironment(env, bus);

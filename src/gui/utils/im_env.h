@@ -6,11 +6,11 @@
 namespace vinput::gui {
 
 struct ImEnvSnapshot {
-  std::string qt_im_module{};
-  std::string xmodifiers{};
-  std::string wayland_display{};
-  std::string xdg_session_type{};
-  std::string qt_qpa_platform{};
+  std::string qt_im_module;
+  std::string xmodifiers;
+  std::string wayland_display;
+  std::string xdg_session_type;
+  std::string qt_qpa_platform;
 };
 
 struct ActiveImBus {
@@ -26,7 +26,8 @@ struct ImEnvDecision {
 
 bool NeedsImBusProbe(const ImEnvSnapshot& env);
 ImEnvDecision ResolveImEnvironment(const ImEnvSnapshot& env, const ActiveImBus& bus);
+std::optional<std::string> ExtractPlatformArg(int argc, const char* const* argv);
 ActiveImBus ProbeActiveImBus();
-void ApplyImEnvironment();
+void ApplyImEnvironment(int argc = 0, const char* const* argv = nullptr);
 
 } // namespace vinput::gui

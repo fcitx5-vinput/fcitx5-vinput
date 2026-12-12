@@ -77,7 +77,7 @@ bool TryLoadTranslation(QTranslator& translator) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-  vinput::gui::ApplyImEnvironment();
+  vinput::gui::ApplyImEnvironment(argc, argv);
 
   // Defer widget styling to the active Qt platform theme and system palette.
   QApplication::setDesktopSettingsAware(true);
