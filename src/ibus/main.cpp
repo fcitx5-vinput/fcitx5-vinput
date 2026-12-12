@@ -1,6 +1,8 @@
 #include <cstring>
 #include <ibus.h>
 
+#include "common/i18n.h"
+
 #include "ibus/vinput_engine.h"
 
 namespace {
@@ -24,6 +26,7 @@ bool HasIbusFlag(int argc, char* argv[]) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+  vinput::i18n::Init();
   ibus_init();
 
   IBusBus* bus = ibus_bus_new();

@@ -9,6 +9,7 @@
 #include "common/asr/recognition_result.h"
 #include "common/config/core_config.h"
 #include "common/dbus/dbus_interface.h"
+#include "common/i18n.h"
 #include "common/scene/postprocess_scene.h"
 
 #include "ibus/dbus_client.h"
@@ -35,15 +36,15 @@ bool IsActiveStatus(Status status) {
 const char* StatusPreeditText(Status status, bool command_mode) {
   switch (status) {
   case Status::Starting:
-    return "... Starting ...";
+    return _("... Starting ...");
   case Status::Recording:
-    return command_mode ? "... Commanding ..." : "... Recording ...";
+    return command_mode ? _("... Commanding ...") : _("... Recording ...");
   case Status::Stopping:
   case Status::Inferring:
-    return "... Recognizing ...";
+    return _("... Recognizing ...");
   case Status::Postprocessing:
-    return command_mode ? "... Applying command ... (Esc: Cancel)"
-                        : "... Postprocessing ... (Enter: Use raw ASR text, Esc: Cancel)";
+    return command_mode ? _("... Applying command ... (Esc: Cancel)")
+                        : _("... Postprocessing ... (Enter: Use raw ASR text, Esc: Cancel)");
   case Status::Idle:
   case Status::Error:
     return "";
@@ -146,7 +147,7 @@ void RefreshMenuDisplay(IBusVinputEngine* self) {
   if (!state || !state->lookup_table) {
     return;
   }
-  UpdatePreedit(IBUS_ENGINE(self), "Vinput Scene (Shift_R / Esc: Close)");
+  UpdatePreedit(IBUS_ENGINE(self), _("Scene"));
   ibus_engine_update_lookup_table(IBUS_ENGINE(self), state->lookup_table, TRUE);
 }
 
@@ -163,7 +164,7 @@ void OpenSceneMenu(IBusVinputEngine* self) {
     state->menu_entries.push_back({def.id, label});
   }
   if (state->menu_entries.empty()) {
-    state->menu_entries.push_back({std::string(vinput::scene::kRawSceneId), "Raw ASR"});
+    state->menu_entries.push_back({std::string(vinput::scene::kRawSceneId), _("Raw")});
   }
 
   if (!state->lookup_table) {
@@ -196,7 +197,7 @@ void SelectMenuIndex(IBusVinputEngine* self, guint index) {
   CoreConfig config = LoadCoreConfig();
   config.scenes.activeScene = state->menu_entries[index].scene_id;
   if (!SaveCoreConfig(config)) {
-    UpdatePreedit(IBUS_ENGINE(self), "Failed to save scene config (Esc: Close)");
+    UpdatePreedit(IBUS_ENGINE(self), _("Failed to save config."));
     return;
   }
   state->active_scene = config.scenes.activeScene;
@@ -304,7 +305,8 @@ void HandleDaemonError(IBusVinputEngine* self, const std::string& message) {
   state->expecting_result = false;
   state->status = Status::Error;
   if (state->focused && !state->menu_open) {
-    UpdatePreedit(IBUS_ENGINE(self), message.empty() ? "Voice input daemon error." : message);
+    UpdatePreedit(IBUS_ENGINE(self),
+                  message.empty() ? _("Voice input daemon is unavailable.") : message);
   }
 }
 
@@ -313,6 +315,7 @@ void CancelActiveSession(IBusVinputEngine* self, bool commit_raw_text) {
   if (!state) {
     return;
   }
+  state->shift_r_pending = false;
   CloseMenu(self);
   if (!commit_raw_text) {
     state->expecting_result = false;
@@ -418,14 +421,14 @@ gboolean OnProcessKeyEvent(IBusEngine* engine, guint keyval, guint /*keycode*/, 
   if (keyval == IBUS_KEY_Control_R) {
     return HandleVoiceHotkey(self, ActiveHotkey::Command, is_release);
   }
-  if (!is_release && state->hotkey_held) {
-    CancelActiveSession(self, false);
-    return FALSE;
-  }
   if (!is_release && keyval == IBUS_KEY_Escape &&
       (IsActiveStatus(state->status) || state->hotkey_held)) {
     CancelActiveSession(self, false);
     return TRUE;
+  }
+  if (!is_release && state->hotkey_held) {
+    CancelActiveSession(self, false);
+    return FALSE;
   }
   if (!is_release && (keyval == IBUS_KEY_Return || keyval == IBUS_KEY_KP_Enter) &&
       !state->command_mode && state->status == Status::Postprocessing) {
