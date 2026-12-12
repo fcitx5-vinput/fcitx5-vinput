@@ -53,7 +53,9 @@ struct VinputModule {
   bool command_mode = false;
   bool menu_open = false;
   bool expecting_result = false;
+  bool owns_session = false;
   bool shift_r_pending = false;
+  uint64_t dbus_timeout_id = 0;
 };
 
 bool IsActiveStatus(Status status) {
@@ -159,6 +161,17 @@ void CloseMenu(VinputModule* mod) {
   FcitxUIUpdateInputWindow(mod->instance);
 }
 
+void OpenSceneMenu(VinputModule* mod);
+
+bool SceneExistsInConfig(const CoreConfig& config, const std::string& scene_id) {
+  for (const auto& def : config.scenes.definitions) {
+    if (def.id == scene_id) {
+      return true;
+    }
+  }
+  return config.scenes.definitions.empty() && scene_id == vinput::scene::kRawSceneId;
+}
+
 INPUT_RETURN_VALUE OnMenuCandidateCommit(void* arg, FcitxCandidateWord* cand_word) {
   auto* mod = static_cast<VinputModule*>(arg);
   if (!mod || !cand_word || !cand_word->priv) {
@@ -166,6 +179,10 @@ INPUT_RETURN_VALUE OnMenuCandidateCommit(void* arg, FcitxCandidateWord* cand_wor
   }
   const std::string chosen_scene(static_cast<const char*>(cand_word->priv));
   CoreConfig config = LoadCoreConfig();
+  if (!SceneExistsInConfig(config, chosen_scene)) {
+    OpenSceneMenu(mod);
+    return IRV_FLAG_UPDATE_INPUT_WINDOW;
+  }
   config.scenes.activeScene = chosen_scene;
   if (!SaveCoreConfig(config)) {
     UpdatePreedit(mod->instance, _("Failed to save config."));
@@ -245,6 +262,7 @@ void FlipMenuPage(FcitxCandidateWordList* cand_list, bool next_page) {
   if (!moved) {
     return;
   }
+  (void)FcitxCandidateWordGetFocus(cand_list, true);
   FcitxCandidateWord* first = FcitxCandidateWordGetCurrentWindow(cand_list);
   if (first) {
     FcitxCandidateWordSetType(first, MSG_FIRSTCAND);
@@ -296,14 +314,16 @@ void HandleStatusChanged(VinputModule* mod, Status status) {
     mod->hotkey_held = false;
     mod->active_hotkey = ActiveHotkey::None;
     mod->command_mode = false;
+    mod->owns_session = false;
   }
-  if (!mod->menu_open) {
+  if (!mod->menu_open && (mod->owns_session || !IsActiveStatus(status))) {
     UpdatePreedit(mod->instance, StatusPreeditText(status, mod->command_mode));
   }
 }
 
 void HandleRecognitionPartial(VinputModule* mod, const std::string& text) {
-  if (!mod || mod->menu_open || !IsActiveStatus(mod->status) || text.empty()) {
+  if (!mod || mod->menu_open || !mod->owns_session || !IsActiveStatus(mod->status) ||
+      text.empty()) {
     return;
   }
   UpdatePreedit(mod->instance, text);
@@ -318,6 +338,7 @@ void HandleRecognitionResult(VinputModule* mod, const std::string& payload) {
   mod->active_hotkey = ActiveHotkey::None;
   mod->command_mode = false;
   mod->expecting_result = false;
+  mod->owns_session = false;
   mod->status = Status::Idle;
   if (!should_commit) {
     return;
@@ -334,6 +355,7 @@ void HandleDaemonError(VinputModule* mod, const std::string& message) {
   mod->active_hotkey = ActiveHotkey::None;
   mod->command_mode = false;
   mod->expecting_result = false;
+  mod->owns_session = false;
   mod->status = Status::Error;
   if (!mod->menu_open) {
     UpdatePreedit(mod->instance,
@@ -341,27 +363,27 @@ void HandleDaemonError(VinputModule* mod, const std::string& message) {
   }
 }
 
-void CancelActiveSession(VinputModule* mod, bool commit_raw_text) {
+void CancelActiveSession(VinputModule* mod, bool commit_raw_text, bool force_cancel_daemon) {
   if (!mod) {
     return;
   }
   mod->shift_r_pending = false;
   CloseMenu(mod);
+  const bool owns_active = mod->owns_session || mod->hotkey_held;
   if (!commit_raw_text) {
     mod->expecting_result = false;
+    UpdatePreedit(mod->instance, {});
   }
-  if (IsActiveStatus(mod->status) || mod->hotkey_held) {
+  if ((owns_active || force_cancel_daemon) && (IsActiveStatus(mod->status) || mod->hotkey_held)) {
     mod->hotkey_held = false;
     mod->active_hotkey = ActiveHotkey::None;
     mod->command_mode = false;
+    mod->owns_session = commit_raw_text;
     mod->expecting_result = commit_raw_text;
     mod->status = Status::Idle;
     if (mod->dbus_client) {
       mod->dbus_client->CancelOperation(commit_raw_text);
     }
-  }
-  if (!commit_raw_text) {
-    UpdatePreedit(mod->instance, {});
   }
 }
 
@@ -394,6 +416,7 @@ boolean HandleVoiceKeyPress(VinputModule* mod, ActiveHotkey hotkey, INPUT_RETURN
     mod->active_hotkey = hotkey;
     mod->command_mode = (hotkey == ActiveHotkey::Command);
     mod->expecting_result = true;
+    mod->owns_session = true;
     mod->press_time = SteadyClock::now();
     mod->status = Status::Starting;
     mod->active_scene = LoadCoreConfig().scenes.activeScene;
@@ -443,18 +466,18 @@ boolean OnPreInputFilter(void* arg, FcitxKeySym sym, unsigned int state,
   if (sym == FcitxKey_Control_R) {
     return HandleVoiceKeyPress(mod, ActiveHotkey::Command, ret_val);
   }
-  if (sym == FcitxKey_Escape && (IsActiveStatus(mod->status) || mod->hotkey_held)) {
-    CancelActiveSession(mod, false);
+  if (sym == FcitxKey_Escape && (mod->owns_session || mod->hotkey_held)) {
+    CancelActiveSession(mod, false, true);
     *ret_val = IRV_DO_NOTHING;
     return true;
   }
   if (mod->hotkey_held) {
-    CancelActiveSession(mod, false);
+    CancelActiveSession(mod, false, true);
     return false;
   }
-  if ((sym == FcitxKey_Return || sym == FcitxKey_KP_Enter) && !mod->command_mode &&
-      mod->status == Status::Postprocessing) {
-    CancelActiveSession(mod, true);
+  if ((sym == FcitxKey_Return || sym == FcitxKey_KP_Enter) && mod->owns_session &&
+      !mod->command_mode && mod->status == Status::Postprocessing) {
+    CancelActiveSession(mod, true, true);
     *ret_val = IRV_DO_NOTHING;
     return true;
   }
@@ -491,7 +514,7 @@ boolean OnPreReleaseInputFilter(void* arg, FcitxKeySym sym, unsigned int /*state
 }
 
 void OnResetOrUnfocus(void* arg) {
-  CancelActiveSession(static_cast<VinputModule*>(arg), false);
+  CancelActiveSession(static_cast<VinputModule*>(arg), false, false);
 }
 
 void OnFocusIn(void* arg) {
@@ -505,11 +528,41 @@ void OnFocusIn(void* arg) {
   }
 }
 
+void ClearDbusTimeout(VinputModule* mod) {
+  if (mod && mod->dbus_timeout_id != 0) {
+    FcitxInstanceRemoveTimeoutById(mod->instance, mod->dbus_timeout_id);
+    mod->dbus_timeout_id = 0;
+  }
+}
+
+void OnDbusTimeout(void* arg) {
+  auto* mod = static_cast<VinputModule*>(arg);
+  if (!mod) {
+    return;
+  }
+  mod->dbus_timeout_id = 0;
+  if (mod->dbus_client) {
+    mod->dbus_client->ProcessEvents();
+  }
+}
+
+void RefreshDbusTimeout(VinputModule* mod) {
+  ClearDbusTimeout(mod);
+  if (!mod || !mod->dbus_client) {
+    return;
+  }
+  const auto timeout_ms = mod->dbus_client->GetTimeoutMs();
+  if (timeout_ms.has_value()) {
+    mod->dbus_timeout_id = FcitxInstanceAddTimeout(mod->instance, *timeout_ms, OnDbusTimeout, mod);
+  }
+}
+
 void VinputSetFD(void* arg) {
   auto* mod = static_cast<VinputModule*>(arg);
   if (!mod || !mod->dbus_client) {
     return;
   }
+  RefreshDbusTimeout(mod);
   const int fd = mod->dbus_client->GetFd();
   if (fd < 0 || fd >= FD_SETSIZE) {
     return;
@@ -530,6 +583,7 @@ void VinputProcessEvent(void* arg) {
   auto* mod = static_cast<VinputModule*>(arg);
   if (mod && mod->dbus_client) {
     mod->dbus_client->ProcessEvents();
+    RefreshDbusTimeout(mod);
   }
 }
 
@@ -569,7 +623,9 @@ void* VinputCreate(FcitxInstance* instance) {
 }
 
 void VinputDestroy(void* arg) {
-  delete static_cast<VinputModule*>(arg);
+  auto* mod = static_cast<VinputModule*>(arg);
+  ClearDbusTimeout(mod);
+  delete mod;
 }
 
 } // namespace

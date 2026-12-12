@@ -2,12 +2,30 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <systemd/sd-bus.h>
 
 #include "common/dbus/dbus_interface.h"
 
 namespace vinput::fcitx4 {
+
+struct SdBusDeleter {
+  void operator()(sd_bus* bus) const noexcept {
+    if (bus) {
+      sd_bus_flush_close_unref(bus);
+    }
+  }
+};
+
+struct SdBusSlotDeleter {
+  void operator()(sd_bus_slot* slot) const noexcept {
+    if (slot) {
+      sd_bus_slot_unref(slot);
+    }
+  }
+};
 
 struct DaemonCallbacks {
   std::function<void(vinput::dbus::Status)> on_status_changed;
@@ -29,6 +47,7 @@ public:
 
   int GetFd() const;
   int GetEvents() const;
+  std::optional<long> GetTimeoutMs() const;
   void ProcessEvents();
 
   void StartRecording();
@@ -38,6 +57,9 @@ public:
   void QueryStatus();
 
 private:
+  using BusPtr = std::unique_ptr<sd_bus, SdBusDeleter>;
+  using SlotPtr = std::unique_ptr<sd_bus_slot, SdBusSlotDeleter>;
+
   static int OnStatusChangedSignal(sd_bus_message* m, void* userdata, sd_bus_error* ret_error);
   static int OnRecognitionPartialSignal(sd_bus_message* m, void* userdata, sd_bus_error* ret_error);
   static int OnRecognitionResultSignal(sd_bus_message* m, void* userdata, sd_bus_error* ret_error);
@@ -47,16 +69,15 @@ private:
   void ReportError(const std::string& message) const;
   void SendActionCall(const char* method_name,
                       const std::function<int(sd_bus_message*)>& append_args);
-  void ResetActionSlot();
-  void ResetStatusSlot();
+  SlotPtr SubscribeSignal(const char* signal_name, sd_bus_message_handler_t handler);
 
   DaemonCallbacks callbacks_;
-  sd_bus* bus_ = nullptr;
-  sd_bus_slot* status_signal_slot_ = nullptr;
-  sd_bus_slot* partial_signal_slot_ = nullptr;
-  sd_bus_slot* result_signal_slot_ = nullptr;
-  sd_bus_slot* action_call_slot_ = nullptr;
-  sd_bus_slot* status_call_slot_ = nullptr;
+  BusPtr bus_;
+  SlotPtr status_signal_slot_;
+  SlotPtr partial_signal_slot_;
+  SlotPtr result_signal_slot_;
+  SlotPtr action_call_slot_;
+  SlotPtr status_call_slot_;
   std::uint64_t status_epoch_ = 0;
   std::uint64_t pending_status_query_epoch_ = 0;
 };

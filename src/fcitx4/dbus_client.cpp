@@ -1,6 +1,9 @@
 #include "fcitx4/dbus_client.h"
 
+#include <algorithm>
 #include <cstring>
+#include <ctime>
+#include <limits>
 #include <utility>
 
 #include "common/runtime/runtime_defaults.h"
@@ -11,6 +14,16 @@ namespace {
 
 constexpr std::uint64_t kDbusTimeoutUsec =
     static_cast<std::uint64_t>(vinput::runtime::kDbusCallTimeoutMs) * 1000ULL;
+
+struct SdBusMessageDeleter {
+  void operator()(sd_bus_message* msg) const noexcept {
+    if (msg) {
+      sd_bus_message_unref(msg);
+    }
+  }
+};
+
+using MessagePtr = std::unique_ptr<sd_bus_message, SdBusMessageDeleter>;
 
 std::string ReadSingleString(sd_bus_message* m) {
   const char* text = nullptr;
@@ -34,6 +47,15 @@ std::string ExtractBusError(sd_bus_message* m) {
   return "D-Bus call failed";
 }
 
+std::uint64_t MonotonicNowUsec() {
+  timespec ts{};
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+    return 0;
+  }
+  return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ULL +
+         static_cast<std::uint64_t>(ts.tv_nsec) / 1000ULL;
+}
+
 } // namespace
 
 DbusClient::DbusClient(DaemonCallbacks callbacks) : callbacks_(std::move(callbacks)) {}
@@ -42,31 +64,38 @@ DbusClient::~DbusClient() {
   Disconnect();
 }
 
+DbusClient::SlotPtr DbusClient::SubscribeSignal(const char* signal_name,
+                                                sd_bus_message_handler_t handler) {
+  sd_bus_slot* raw_slot = nullptr;
+  const int ret =
+      sd_bus_match_signal(bus_.get(), &raw_slot, vinput::dbus::kBusName, vinput::dbus::kObjectPath,
+                          vinput::dbus::kInterface, signal_name, handler, this);
+  if (ret < 0) {
+    return nullptr;
+  }
+  return SlotPtr(raw_slot);
+}
+
 bool DbusClient::Connect() {
   if (bus_) {
     return true;
   }
 
-  int ret = sd_bus_open_user(&bus_);
-  if (ret < 0 || !bus_) {
-    bus_ = nullptr;
+  sd_bus* raw_bus = nullptr;
+  const int ret = sd_bus_open_user(&raw_bus);
+  if (ret < 0 || !raw_bus) {
     ReportError(std::strerror(-ret));
     return false;
   }
+  bus_.reset(raw_bus);
 
-  const int r1 = sd_bus_match_signal(bus_, &status_signal_slot_, vinput::dbus::kBusName,
-                                     vinput::dbus::kObjectPath, vinput::dbus::kInterface,
-                                     vinput::dbus::kSignalStatusChanged,
-                                     &DbusClient::OnStatusChangedSignal, this);
-  const int r2 = sd_bus_match_signal(bus_, &partial_signal_slot_, vinput::dbus::kBusName,
-                                     vinput::dbus::kObjectPath, vinput::dbus::kInterface,
-                                     vinput::dbus::kSignalRecognitionPartial,
-                                     &DbusClient::OnRecognitionPartialSignal, this);
-  const int r3 = sd_bus_match_signal(bus_, &result_signal_slot_, vinput::dbus::kBusName,
-                                     vinput::dbus::kObjectPath, vinput::dbus::kInterface,
-                                     vinput::dbus::kSignalRecognitionResult,
-                                     &DbusClient::OnRecognitionResultSignal, this);
-  if (r1 < 0 || r2 < 0 || r3 < 0) {
+  status_signal_slot_ =
+      SubscribeSignal(vinput::dbus::kSignalStatusChanged, &DbusClient::OnStatusChangedSignal);
+  partial_signal_slot_ = SubscribeSignal(vinput::dbus::kSignalRecognitionPartial,
+                                         &DbusClient::OnRecognitionPartialSignal);
+  result_signal_slot_ = SubscribeSignal(vinput::dbus::kSignalRecognitionResult,
+                                        &DbusClient::OnRecognitionResultSignal);
+  if (!status_signal_slot_ || !partial_signal_slot_ || !result_signal_slot_) {
     Disconnect();
     ReportError("Failed to subscribe to vinput-daemon D-Bus signals");
     return false;
@@ -75,53 +104,46 @@ bool DbusClient::Connect() {
 }
 
 void DbusClient::Disconnect() {
-  ResetActionSlot();
-  ResetStatusSlot();
-  if (status_signal_slot_) {
-    sd_bus_slot_unref(status_signal_slot_);
-    status_signal_slot_ = nullptr;
-  }
-  if (partial_signal_slot_) {
-    sd_bus_slot_unref(partial_signal_slot_);
-    partial_signal_slot_ = nullptr;
-  }
-  if (result_signal_slot_) {
-    sd_bus_slot_unref(result_signal_slot_);
-    result_signal_slot_ = nullptr;
-  }
-  if (bus_) {
-    sd_bus_flush_close_unref(bus_);
-    bus_ = nullptr;
-  }
+  action_call_slot_.reset();
+  status_call_slot_.reset();
+  status_signal_slot_.reset();
+  partial_signal_slot_.reset();
+  result_signal_slot_.reset();
+  bus_.reset();
 }
 
 int DbusClient::GetFd() const {
-  return bus_ ? sd_bus_get_fd(bus_) : -1;
+  return bus_ ? sd_bus_get_fd(bus_.get()) : -1;
 }
 
 int DbusClient::GetEvents() const {
-  return bus_ ? sd_bus_get_events(bus_) : 0;
+  return bus_ ? sd_bus_get_events(bus_.get()) : 0;
+}
+
+std::optional<long> DbusClient::GetTimeoutMs() const {
+  if (!bus_) {
+    return std::nullopt;
+  }
+  std::uint64_t timeout_usec = 0;
+  if (sd_bus_get_timeout(bus_.get(), &timeout_usec) < 0 ||
+      timeout_usec == std::numeric_limits<std::uint64_t>::max()) {
+    return std::nullopt;
+  }
+  const std::uint64_t now_usec = MonotonicNowUsec();
+  if (timeout_usec <= now_usec) {
+    return 0L;
+  }
+  const std::uint64_t diff_ms = (timeout_usec - now_usec + 999ULL) / 1000ULL;
+  const auto clamped = std::min<std::uint64_t>(
+      diff_ms, static_cast<std::uint64_t>(std::numeric_limits<long>::max()));
+  return static_cast<long>(clamped);
 }
 
 void DbusClient::ProcessEvents() {
   if (!bus_) {
     return;
   }
-  while (sd_bus_process(bus_, nullptr) > 0) {
-  }
-}
-
-void DbusClient::ResetActionSlot() {
-  if (action_call_slot_) {
-    sd_bus_slot_unref(action_call_slot_);
-    action_call_slot_ = nullptr;
-  }
-}
-
-void DbusClient::ResetStatusSlot() {
-  if (status_call_slot_) {
-    sd_bus_slot_unref(status_call_slot_);
-    status_call_slot_ = nullptr;
+  while (sd_bus_process(bus_.get(), nullptr) > 0) {
   }
 }
 
@@ -131,20 +153,23 @@ void DbusClient::SendActionCall(const char* method_name,
   if (!Connect()) {
     return;
   }
-  ResetActionSlot();
-  sd_bus_message* msg = nullptr;
-  int ret =
-      sd_bus_message_new_method_call(bus_, &msg, vinput::dbus::kBusName, vinput::dbus::kObjectPath,
-                                     vinput::dbus::kInterface, method_name);
+  action_call_slot_.reset();
+
+  sd_bus_message* raw_msg = nullptr;
+  int ret = sd_bus_message_new_method_call(bus_.get(), &raw_msg, vinput::dbus::kBusName,
+                                           vinput::dbus::kObjectPath, vinput::dbus::kInterface,
+                                           method_name);
+  MessagePtr msg(raw_msg);
   if (ret >= 0 && append_args) {
-    ret = append_args(msg);
+    ret = append_args(msg.get());
   }
   if (ret >= 0) {
-    ret = sd_bus_call_async(bus_, &action_call_slot_, msg, &DbusClient::OnAsyncCallReply, this,
+    sd_bus_slot* raw_slot = nullptr;
+    ret = sd_bus_call_async(bus_.get(), &raw_slot, msg.get(), &DbusClient::OnAsyncCallReply, this,
                             kDbusTimeoutUsec);
-  }
-  if (msg) {
-    sd_bus_message_unref(msg);
+    if (ret >= 0) {
+      action_call_slot_.reset(raw_slot);
+    }
   }
   if (ret < 0) {
     ReportError(std::strerror(-ret));
@@ -178,18 +203,21 @@ void DbusClient::QueryStatus() {
   if (!Connect()) {
     return;
   }
-  ResetStatusSlot();
-  sd_bus_message* msg = nullptr;
-  int ret =
-      sd_bus_message_new_method_call(bus_, &msg, vinput::dbus::kBusName, vinput::dbus::kObjectPath,
-                                     vinput::dbus::kInterface, vinput::dbus::kMethodGetStatus);
-  if (ret < 0) {
-    ReportError(std::strerror(-ret));
-    return;
+  status_call_slot_.reset();
+
+  sd_bus_message* raw_msg = nullptr;
+  int ret = sd_bus_message_new_method_call(bus_.get(), &raw_msg, vinput::dbus::kBusName,
+                                           vinput::dbus::kObjectPath, vinput::dbus::kInterface,
+                                           vinput::dbus::kMethodGetStatus);
+  MessagePtr msg(raw_msg);
+  if (ret >= 0) {
+    sd_bus_slot* raw_slot = nullptr;
+    ret = sd_bus_call_async(bus_.get(), &raw_slot, msg.get(), &DbusClient::OnGetStatusReply, this,
+                            kDbusTimeoutUsec);
+    if (ret >= 0) {
+      status_call_slot_.reset(raw_slot);
+    }
   }
-  ret = sd_bus_call_async(bus_, &status_call_slot_, msg, &DbusClient::OnGetStatusReply, this,
-                          kDbusTimeoutUsec);
-  sd_bus_message_unref(msg);
   if (ret < 0) {
     ReportError(std::strerror(-ret));
   }
@@ -231,7 +259,7 @@ int DbusClient::OnAsyncCallReply(sd_bus_message* m, void* userdata, sd_bus_error
   if (!self) {
     return 0;
   }
-  self->ResetActionSlot();
+  self->action_call_slot_.reset();
   if (sd_bus_message_is_method_error(m, nullptr) > 0) {
     self->ReportError(ExtractBusError(m));
   }
@@ -243,13 +271,15 @@ int DbusClient::OnGetStatusReply(sd_bus_message* m, void* userdata, sd_bus_error
   if (!self) {
     return 0;
   }
-  self->ResetStatusSlot();
+  self->status_call_slot_.reset();
+  if (self->pending_status_query_epoch_ != self->status_epoch_) {
+    return 0;
+  }
   if (sd_bus_message_is_method_error(m, nullptr) > 0) {
     self->ReportError(ExtractBusError(m));
     return 0;
   }
-  if (self->pending_status_query_epoch_ == self->status_epoch_ &&
-      self->callbacks_.on_status_changed) {
+  if (self->callbacks_.on_status_changed) {
     self->callbacks_.on_status_changed(vinput::dbus::StringToStatus(ReadSingleString(m)));
   }
   return 0;
