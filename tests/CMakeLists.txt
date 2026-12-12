@@ -98,6 +98,16 @@ if (TARGET fcitx_config_migration)
 endif ()
 
 # 1. GUI utility tests (optional on Qt5/Qt6)
+vinput_add_test(
+  test_im_env
+  SOURCES
+  test_im_env.cpp
+  ${CMAKE_SOURCE_DIR}/src/gui/utils/im_env.cpp
+  LIBS
+  PkgConfig::SDBUS
+)
+target_include_directories(test_im_env PRIVATE ${CMAKE_SOURCE_DIR}/src/gui)
+
 if (VINPUT_QT_VERSION_MAJOR)
   vinput_add_test(
     test_download_worker SOURCES test_download_worker.cpp
