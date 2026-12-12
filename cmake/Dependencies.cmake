@@ -16,6 +16,10 @@ pkg_check_modules(SDBUS REQUIRED IMPORTED_TARGET libsystemd)
 # Import PulseAudio client library via pkg-config
 pkg_check_modules(PULSEAUDIO REQUIRED IMPORTED_TARGET libpulse)
 
+if (VINPUT_BUILD_FCITX4_ADDON)
+  pkg_check_modules(FCITX4 REQUIRED IMPORTED_TARGET fcitx fcitx-utils fcitx-config)
+endif ()
+
 if (VINPUT_BUILD_IBUS_FRONTEND)
   pkg_check_modules(IBUS REQUIRED IMPORTED_TARGET ibus-1.0 gio-2.0)
 endif ()
