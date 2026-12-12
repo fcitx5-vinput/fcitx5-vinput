@@ -28,7 +28,7 @@ sudo mise run install
 
 ## Project Structure
 
-- `src/addon/` — Fcitx5 addon (key events, D-Bus client, UI)
+- `src/fcitx5/` — Fcitx5 addon (key events, D-Bus client, UI)
 - `src/daemon/` — ASR daemon (audio capture, inference, post-processing)
 - `src/common/` — Shared code (configs, D-Bus interface, scenes)
 - `src/cli/` — `vinput` CLI tool
@@ -69,7 +69,7 @@ To add a language, extract strings from source and run `msginit`:
 xgettext --keyword=_ --keyword=N_ --language=C++ --from-code=UTF-8 \
   --no-location --sort-by-file \
   -o - \
-  $(find src/cli src/common src/addon src/daemon \( -name '*.cpp' -o -name '*.h' \)) \
+  $(find src/cli src/common src/fcitx5 src/daemon \( -name '*.cpp' -o -name '*.h' \)) \
 | msginit --locale=ja_JP --input=- --output=po/ja.po
 ```
 

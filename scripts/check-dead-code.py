@@ -29,7 +29,7 @@ BASE_PRODUCTION_BINARIES = (
 
 OPTIONAL_PRODUCTION_BINARIES = (
     ("VINPUT_BUILD_GUI", "src/gui/vinput-gui"),
-    ("VINPUT_BUILD_FCITX5_ADDON", "src/addon/fcitx5-vinput.so"),
+    ("VINPUT_BUILD_FCITX5_ADDON", "src/fcitx5/fcitx5-vinput.so"),
 )
 
 TRUTHY_CMAKE_VALUES = {"ON", "TRUE", "1", "YES"}

@@ -6,7 +6,7 @@ Authoritative architectural specification governing module layering, objective c
 
 ## 1. Architectural Boundary Mandate: Common Extraction vs. Domain Cohesion
 
-`fcitx5-vinput` enforces a strict two-tier architectural separation between generic shared infrastructure (`src/common/`) and distinct subsystem business domains (`src/cli/`, `src/daemon/`, `src/addon/`, `src/gui/`).
+`fcitx5-vinput` enforces a strict two-tier architectural separation between generic shared infrastructure (`src/common/`) and distinct subsystem business domains (`src/cli/`, `src/daemon/`, `src/fcitx5/`, `src/gui/`).
 
 ```
                     ┌────────────────────────────────────────────────────────┐
@@ -21,7 +21,7 @@ Authoritative architectural specification governing module layering, objective c
           ┌────────────────────────┴───┐        │        ┌───┴────────────────────────┐
           │                            │        │        │                            │
 ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
-│       src/cli/       │   │      src/daemon/     │   │      src/addon/      │   │       src/gui/       │
+│       src/cli/       │   │      src/daemon/     │   │      src/fcitx5/     │   │       src/gui/       │
 │   (CLI Subsystem)    │   │  (Daemon Subsystem)  │   │   (Fcitx5 Addon)     │   │     (Qt6 Subsystem)  │
 │ - Table Formatter    │   │ - Audio Capture      │   │ - Key Event Filter   │   │ - Page Controllers   │
 │ - Command Dispatch   │   │ - ASR Backends       │   │ - PTT State Machine  │   │ - Item Delegates     │
@@ -34,7 +34,7 @@ Authoritative architectural specification governing module layering, objective c
 2. **Generic Extraction Rule**: Any procedural parsing, stream slicing, escape handling, encoding transformation, or subprocess execution that can be reused across subsystems **must** be extracted into `src/common/`.
 3. **Immutability and Pure Functions**: Prefer stateless functions operating on `std::string_view` or immutable inputs, returning structured domain values.
 
-### B. Business Domain Contracts (`src/cli/`, `src/daemon/`, `src/addon/`, `src/gui/`)
+### B. Business Domain Contracts (`src/cli/`, `src/daemon/`, `src/fcitx5/`, `src/gui/`)
 1. **Orchestration Only**: Domain code is strictly reserved for high-level business workflow assembly (e.g., column width orchestration, D-Bus method dispatch, libpulse stream lifecycle).
 2. **Prohibition of Hand-Rolled Parsers (Anti-Byte-Pumping)**: Domain modules are strictly forbidden from hand-rolling character-by-character scanners, raw index loops, or escape-sequence state machines. All text sanitization and measurement must be delegated to `src/common/utils/string_utils.h`.
 

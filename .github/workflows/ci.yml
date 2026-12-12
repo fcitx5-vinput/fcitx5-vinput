@@ -246,7 +246,7 @@ jobs:
           check_no_fcitx5 build/src/gui/vinput-gui
           if [ "${{ matrix.build_fcitx5_addon }}" = "OFF" ]; then
             check_no_fcitx5 build/src/cli/vinput
-            if [ -e build/src/addon/fcitx5-vinput.so ]; then
+            if [ -e build/src/fcitx5/fcitx5-vinput.so ]; then
               echo "Unexpected addon binary built when VINPUT_BUILD_FCITX5_ADDON=OFF" >&2
               exit 1
             fi

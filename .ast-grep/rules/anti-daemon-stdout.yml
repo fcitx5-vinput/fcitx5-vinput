@@ -4,7 +4,7 @@ severity: error
 language: Cpp
 files:
   - "src/daemon/**"
-  - "src/addon/**"
+  - "src/fcitx5/**"
 utils:
   std_qualified_stream:
     any:

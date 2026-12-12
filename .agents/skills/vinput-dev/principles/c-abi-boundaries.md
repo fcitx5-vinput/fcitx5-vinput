@@ -54,7 +54,7 @@ The following six subsystems are strictly bounded by third-party C libraries or 
   - **Action Rule**: Retain `signal()` and `poll()` arrays unchanged. Main argument parsing (`argv`) must use `std::span` and `std::string_view` (modernized in PR #496).
 
 ### Boundary 6: Fcitx5 dlopen Addon Factory
-- **Files**: `src/addon/core/vinput.cpp`
+- **Files**: `src/fcitx5/core/vinput.cpp`
 - **ABI Constraints**:
   - **Plugin Export**: `FCITX_ADDON_FACTORY(VinputEngineFactory)` expands to an `extern "C"` dynamic library export symbol used by `fcitx5` via `dlopen`/`dlsym`.
   - **Action Rule**: The factory declaration must remain untouched. The instantiated `VinputEngine` class is pure C++20.
