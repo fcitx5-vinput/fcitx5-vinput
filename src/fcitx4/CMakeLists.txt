@@ -9,6 +9,7 @@ set(VINPUT_FCITX4_ADDON_CONF_DIR
 
 add_library(
   fcitx4-vinput MODULE
+  dbus_client.cpp
   vinput_module.cpp
 )
 
