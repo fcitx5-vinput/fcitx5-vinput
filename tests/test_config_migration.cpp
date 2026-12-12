@@ -13,7 +13,7 @@
 #include "config.h"
 
 #if VINPUT_BUILD_FCITX5_ADDON
-#include "addon/config/fcitx_config_migration.h"
+#include "fcitx5/config/fcitx_config_migration.h"
 #endif
 
 namespace {

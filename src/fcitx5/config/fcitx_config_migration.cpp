@@ -1,4 +1,4 @@
-#include "addon/config/fcitx_config_migration.h"
+#include "fcitx5/config/fcitx_config_migration.h"
 
 #include <cstdint>
 #include <fcitx-config/iniparser.h>

@@ -12,7 +12,7 @@ PROJECT_ROOT = SCRIPT_DIR.parent
 PO_FILE = PROJECT_ROOT / "po" / "zh_CN.po"
 TS_FILE = PROJECT_ROOT / "translations" / "zh_CN.ts"
 
-PO_DIRS = ["src/cli", "src/common", "src/addon", "src/daemon"]
+PO_DIRS = ["src/cli", "src/common", "src/fcitx5", "src/daemon"]
 GUI_DIR = "src/gui"
 
 # Colors (disabled when not a terminal)
