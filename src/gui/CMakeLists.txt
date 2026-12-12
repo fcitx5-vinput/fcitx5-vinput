@@ -16,6 +16,7 @@ set(VINPUT_GUI_SOURCES
     utils/config_manager.cpp
     utils/download_worker.cpp
     utils/i18n_cache.cpp
+    utils/im_env.cpp
     dialogs/asr_provider_dialog.cpp
     dialogs/adapter_dialog.cpp
     dialogs/client_dialog.cpp
@@ -30,6 +31,7 @@ set(VINPUT_GUI_HEADERS
     utils/config_manager.h
     utils/download_worker.h
     utils/i18n_cache.h
+    utils/im_env.h
     dialogs/client_dialog.h
     pages/control/control_page.h
     pages/resources/resource_page.h
@@ -96,6 +98,7 @@ target_link_libraries(
           common
           pulse_device
           client_runtime
+          PkgConfig::SDBUS
 )
 
 install(TARGETS gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

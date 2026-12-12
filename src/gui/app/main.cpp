@@ -15,6 +15,7 @@
 #include "common/utils/string_utils.h"
 
 #include "mainwindow.h"
+#include "utils/im_env.h"
 
 namespace {
 
@@ -76,13 +77,7 @@ bool TryLoadTranslation(QTranslator& translator) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-  // Set IM environment for this process only, so Chinese input works in the GUI
-  if (qEnvironmentVariableIsEmpty("QT_IM_MODULE")) {
-    qputenv("QT_IM_MODULE", "fcitx");
-  }
-  if (qEnvironmentVariableIsEmpty("XMODIFIERS")) {
-    qputenv("XMODIFIERS", "@im=fcitx");
-  }
+  vinput::gui::ApplyImEnvironment();
 
   // Defer widget styling to the active Qt platform theme and system palette.
   QApplication::setDesktopSettingsAware(true);
