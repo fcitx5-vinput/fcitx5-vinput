@@ -1,9 +1,13 @@
 #include "utils/im_env.h"
 
-#include <algorithm>
 #include <cctype>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <optional>
+#include <stdlib.h>
+#include <string>
 #include <string_view>
 #include <systemd/sd-bus.h>
 
@@ -15,7 +19,7 @@ constexpr std::uint64_t kProbeTimeoutUsec = 500ULL * 1000ULL;
 
 struct SdBusDeleter {
   void operator()(sd_bus* bus) const noexcept {
-    if (bus) {
+    if (bus != nullptr) {
       sd_bus_flush_close_unref(bus);
     }
   }
@@ -23,7 +27,7 @@ struct SdBusDeleter {
 
 struct SdBusMessageDeleter {
   void operator()(sd_bus_message* msg) const noexcept {
-    if (msg) {
+    if (msg != nullptr) {
       sd_bus_message_unref(msg);
     }
   }
@@ -35,7 +39,7 @@ using MessagePtr = std::unique_ptr<sd_bus_message, SdBusMessageDeleter>;
 std::string ToLowerAscii(std::string_view input) {
   std::string out;
   out.reserve(input.size());
-  for (unsigned char ch : input) {
+  for (const unsigned char ch : input) {
     out.push_back(static_cast<char>(std::tolower(ch)));
   }
   return out;
@@ -43,7 +47,7 @@ std::string ToLowerAscii(std::string_view input) {
 
 std::string ReadEnv(const char* name) {
   const char* val = std::getenv(name);
-  return val ? std::string(val) : std::string();
+  return (val != nullptr) ? std::string(val) : std::string();
 }
 
 bool IsForcedXcbPlatform(std::string_view qt_qpa_platform) {
@@ -92,7 +96,7 @@ bool HasBusOwner(sd_bus* bus, const char* bus_name) {
   int ret = sd_bus_message_new_method_call(bus, &raw_call, "org.freedesktop.DBus",
                                            "/org/freedesktop/DBus", "org.freedesktop.DBus",
                                            "NameHasOwner");
-  MessagePtr call(raw_call);
+  const MessagePtr call(raw_call);
   if (ret < 0 || !call) {
     return false;
   }
@@ -104,7 +108,7 @@ bool HasBusOwner(sd_bus* bus, const char* bus_name) {
   sd_bus_message* raw_reply = nullptr;
   ret = sd_bus_call(bus, call.get(), kProbeTimeoutUsec, &error, &raw_reply);
   sd_bus_error_free(&error);
-  MessagePtr reply(raw_reply);
+  const MessagePtr reply(raw_reply);
   if (ret < 0 || !reply) {
     return false;
   }
@@ -160,10 +164,10 @@ ImEnvDecision ResolveImEnvironment(const ImEnvSnapshot& env, const ActiveImBus& 
 ActiveImBus ProbeActiveImBus() {
   ActiveImBus result;
   sd_bus* raw_bus = nullptr;
-  if (sd_bus_open_user(&raw_bus) < 0 || !raw_bus) {
+  if (sd_bus_open_user(&raw_bus) < 0 || raw_bus == nullptr) {
     return result;
   }
-  BusPtr bus(raw_bus);
+  const BusPtr bus(raw_bus);
   result.fcitx5 = HasBusOwner(bus.get(), "org.fcitx.Fcitx5");
   result.fcitx4 = HasBusOwner(bus.get(), "org.fcitx.Fcitx");
   result.ibus = HasBusOwner(bus.get(), "org.freedesktop.IBus");
@@ -171,7 +175,7 @@ ActiveImBus ProbeActiveImBus() {
 }
 
 void ApplyImEnvironment() {
-  ImEnvSnapshot env{
+  const ImEnvSnapshot env{
       .qt_im_module = ReadEnv("QT_IM_MODULE"),
       .xmodifiers = ReadEnv("XMODIFIERS"),
       .wayland_display = ReadEnv("WAYLAND_DISPLAY"),

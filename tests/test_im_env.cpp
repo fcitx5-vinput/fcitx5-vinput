@@ -21,7 +21,7 @@ void AssertTrue(bool condition, const char* message, const char* file, int line)
 #define TEST_ASSERT(cond) AssertTrue((cond), #cond, __FILE__, __LINE__)
 
 void TestPreservesExplicitSessionEnv() {
-  ImEnvSnapshot env{
+  const ImEnvSnapshot env{
       .qt_im_module = "ibus",
       .xmodifiers = "@im=ibus",
       .xdg_session_type = "x11",
@@ -33,13 +33,13 @@ void TestPreservesExplicitSessionEnv() {
 }
 
 void TestWaylandNativeDoesNotForceImModule() {
-  ImEnvSnapshot wayland_type{.xdg_session_type = "wayland"};
+  const ImEnvSnapshot wayland_type{.xdg_session_type = "wayland"};
   TEST_ASSERT(!NeedsImBusProbe(wayland_type));
   const ImEnvDecision d1 = ResolveImEnvironment(wayland_type, ActiveImBus{.fcitx5 = true});
   TEST_ASSERT(!d1.qt_im_module.has_value());
   TEST_ASSERT(!d1.xmodifiers.has_value());
 
-  ImEnvSnapshot wayland_display{.wayland_display = "wayland-0"};
+  const ImEnvSnapshot wayland_display{.wayland_display = "wayland-0"};
   TEST_ASSERT(!NeedsImBusProbe(wayland_display));
   const ImEnvDecision d2 = ResolveImEnvironment(wayland_display, ActiveImBus{.ibus = true});
   TEST_ASSERT(!d2.qt_im_module.has_value());
@@ -47,7 +47,7 @@ void TestWaylandNativeDoesNotForceImModule() {
 }
 
 void TestWaylandWithForcedXcbProbesBus() {
-  ImEnvSnapshot env{
+  const ImEnvSnapshot env{
       .wayland_display = "wayland-0",
       .xdg_session_type = "wayland",
       .qt_qpa_platform = "xcb;wayland",
@@ -59,30 +59,30 @@ void TestWaylandWithForcedXcbProbesBus() {
 }
 
 void TestInfersFromXmodifiersOrQtImModule() {
-  ImEnvSnapshot from_xmod_ibus{.xmodifiers = "@im=ibus", .xdg_session_type = "x11"};
+  const ImEnvSnapshot from_xmod_ibus{.xmodifiers = "@im=ibus", .xdg_session_type = "x11"};
   TEST_ASSERT(!NeedsImBusProbe(from_xmod_ibus));
   const ImEnvDecision d1 = ResolveImEnvironment(from_xmod_ibus, ActiveImBus{.fcitx5 = true});
   TEST_ASSERT(d1.qt_im_module == "ibus");
   TEST_ASSERT(!d1.xmodifiers.has_value());
 
-  ImEnvSnapshot from_xmod_fcitx5{.xmodifiers = "@im=fcitx5", .xdg_session_type = "x11"};
+  const ImEnvSnapshot from_xmod_fcitx5{.xmodifiers = "@im=fcitx5", .xdg_session_type = "x11"};
   const ImEnvDecision d2 = ResolveImEnvironment(from_xmod_fcitx5, ActiveImBus{});
   TEST_ASSERT(d2.qt_im_module == "fcitx");
   TEST_ASSERT(!d2.xmodifiers.has_value());
 
-  ImEnvSnapshot from_qt_ibus{.qt_im_module = "ibus", .xdg_session_type = "x11"};
+  const ImEnvSnapshot from_qt_ibus{.qt_im_module = "ibus", .xdg_session_type = "x11"};
   const ImEnvDecision d3 = ResolveImEnvironment(from_qt_ibus, ActiveImBus{.fcitx5 = true});
   TEST_ASSERT(!d3.qt_im_module.has_value());
   TEST_ASSERT(d3.xmodifiers == "@im=ibus");
 
-  ImEnvSnapshot from_unknown{.xmodifiers = "@im=xim", .xdg_session_type = "x11"};
+  const ImEnvSnapshot from_unknown{.xmodifiers = "@im=xim", .xdg_session_type = "x11"};
   const ImEnvDecision d4 = ResolveImEnvironment(from_unknown, ActiveImBus{.fcitx5 = true});
   TEST_ASSERT(!d4.qt_im_module.has_value());
   TEST_ASSERT(!d4.xmodifiers.has_value());
 }
 
 void TestBusProbeSelectionAndNoHardcodedFallback() {
-  ImEnvSnapshot x11{.xdg_session_type = "x11"};
+  const ImEnvSnapshot x11{.xdg_session_type = "x11"};
   TEST_ASSERT(NeedsImBusProbe(x11));
 
   const ImEnvDecision d_fcitx5 = ResolveImEnvironment(x11, ActiveImBus{.fcitx5 = true});
