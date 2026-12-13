@@ -77,7 +77,7 @@ inline std::string_view AsrProviderType(const AsrProvider& p) {
 }
 
 struct CoreConfig {
-  std::string version = ">=2.5.0";
+  std::string version = ">=3.0.0";
   struct Registry {
     std::vector<std::string> baseUrls;
   } registry;

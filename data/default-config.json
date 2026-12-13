@@ -1,10 +1,10 @@
 {
-  "version": ">=2.5.0",
+  "version": ">=3.0.0",
   "registry": {
     "base_urls": [
-      "https://raw.githubusercontent.com/fcitx5-vinput/vinput-registry/main",
-      "https://gh-proxy.com/https://raw.githubusercontent.com/fcitx5-vinput/vinput-registry/main",
-      "https://ghfast.top/https://raw.githubusercontent.com/fcitx5-vinput/vinput-registry/main"
+      "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main",
+      "https://gh-proxy.com/https://raw.githubusercontent.com/vinput-universe/vinput-registry/main",
+      "https://ghfast.top/https://raw.githubusercontent.com/vinput-universe/vinput-registry/main"
     ]
   },
   "global": {

@@ -8,7 +8,7 @@ set(VINPUT_PROJECT_VERSION
     CACHE STRING "Project version for builds and release artifacts"
 )
 project(
-  fcitx5-vinput
+  vinput
   VERSION ${VINPUT_PROJECT_VERSION}
   LANGUAGES CXX
 )

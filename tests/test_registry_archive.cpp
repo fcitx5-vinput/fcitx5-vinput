@@ -108,7 +108,7 @@ void CreateTarArchive(const fs::path& tar_path, const std::vector<ArchiveEntryDe
 void TestVerifySha256() {
   const TempTestDir temp;
   const fs::path file = temp.path / "sample.txt";
-  const std::string content = "fcitx5-vinput archive verification test";
+  const std::string content = "vinput archive verification test";
 
   std::ofstream out(file, std::ios::binary);
   out << content;

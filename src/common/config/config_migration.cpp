@@ -106,6 +106,15 @@ const std::vector<MigrationRule>& GetRules() {
        {},
        "xifan2333/vinput-registry",
        "fcitx5-vinput/vinput-registry"},
+
+      // v3.0.0: Migrate registry.base_urls from fcitx5-vinput/vinput-registry to vinput-universe
+      {"3.0.0",
+       ActionType::ArrayReplaceSubstring,
+       "registry.base_urls",
+       {},
+       {},
+       "fcitx5-vinput/vinput-registry",
+       "vinput-universe/vinput-registry"},
   };
   return kRules;
 }

@@ -36,7 +36,7 @@ void TestFastPath() {
   const auto config_path = tmp_dir / "config.json";
 
   glz::json_t valid_cfg = glz::json_t(glz::json_t::object_t{});
-  valid_cfg["version"] = ">=2.5.0";
+  valid_cfg["version"] = ">=3.0.0";
   valid_cfg["asr"]["vad"]["threshold"] = 0.35;
   ExpectTrue(
       vinput::file::AtomicWriteTextFile(config_path, vinput::json::ToText(valid_cfg)).has_value());
@@ -152,8 +152,8 @@ void TestDryRunAndApply() {
              "min_silence_duration upgraded to 1.2");
   ExpectEq(std::to_string(vinput::json::Int(vad, "speech_pad_ms")), "500",
            "speech_pad_ms upgraded to 500");
-  ExpectEq(vinput::json::String(migrated_cfg, "version"), ">=2.5.0",
-           "version stamped with >=2.5.0");
+  ExpectEq(vinput::json::String(migrated_cfg, "version"), ">=3.0.0",
+           "version stamped with >=3.0.0");
 
   // 4. Test Idempotency (run again should detect needed == false)
   const auto idemp_report = vinput::migration::RunConfigMigration(false, config_path);
@@ -227,9 +227,9 @@ void TestVersionConstraintPreservesCustomization() {
 
   const auto config_path = tmp_dir / "config.json";
 
-  // config.json already has version >=2.5.0 and intentionally custom threshold 0.45
+  // config.json already has version >=3.0.0 and intentionally custom threshold 0.45
   const glz::json_t cfg = {
-      {"version", ">=2.5.0"},
+      {"version", ">=3.0.0"},
       {"asr",
        {{"vad",
          {{"threshold", 0.45},
@@ -272,7 +272,8 @@ void TestRegistryBaseUrlsMigration() {
       "https://raw.githubusercontent.com/xifan2333/vinput-registry/main",
       "https://gh-proxy.com/https://raw.githubusercontent.com/xifan2333/vinput-registry/main",
       "https://mirror.example.com/vinput-registry",
-      "https://raw.githubusercontent.com/fcitx5-vinput/vinput-registry/main"
+      "https://raw.githubusercontent.com/fcitx5-vinput/vinput-registry/main",
+      "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main"
     ]
   }
 })";
@@ -288,16 +289,16 @@ void TestRegistryBaseUrlsMigration() {
   std::string migrated_str = *r_cfg;
   glz::json_t migrated_cfg;
   ExpectTrue(!bool(glz::read_json(migrated_cfg, migrated_str)), "migrated config is valid JSON");
-  ExpectEq(vinput::json::String(migrated_cfg, "version"), ">=2.5.0",
-           "version stamped with >=2.5.0");
+  ExpectEq(vinput::json::String(migrated_cfg, "version"), ">=3.0.0",
+           "version stamped with >=3.0.0");
 
   const auto& urls = migrated_cfg["registry"]["base_urls"].get_array();
   ExpectTrue(urls.size() == 3, "Migrated base_urls should deduplicate to 3 entries");
   ExpectEq(urls[0].get<std::string>(),
-           "https://raw.githubusercontent.com/fcitx5-vinput/vinput-registry/main");
+           "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main");
   ExpectEq(urls[1].get<std::string>(),
-           "https://gh-proxy.com/https://raw.githubusercontent.com/fcitx5-vinput/vinput-registry/"
-           "main");
+           "https://gh-proxy.com/https://raw.githubusercontent.com/vinput-universe/"
+           "vinput-registry/main");
   ExpectEq(urls[2].get<std::string>(), "https://mirror.example.com/vinput-registry");
 
   const auto second_report = vinput::migration::RunConfigMigration(false, config_path);
@@ -305,7 +306,7 @@ void TestRegistryBaseUrlsMigration() {
   ExpectTrue(!second_report.needed, "Second run should report needed == false");
   ExpectTrue(!second_report.applied, "Second run should report applied == false");
 
-  // Custom-only mirrors must remain untouched while version updates to >=2.5.0
+  // Custom-only mirrors must remain untouched while version updates to >=3.0.0
   const std::string custom_only_cfg = R"({
   "version": ">=2.4.0",
   "registry": {

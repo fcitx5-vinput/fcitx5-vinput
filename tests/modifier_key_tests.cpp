@@ -647,7 +647,7 @@ void TestContextJournalAppField(fcitx::Instance& instance) {
   const vinput::test::ScopedXdgConfigDir xdg_cache("vinput_test_ctx_cache", "XDG_CACHE_HOME");
   {
     std::ofstream cfg_out(vinput::path::VinputConfigDir() / "config.json");
-    cfg_out << R"({"version":">=2.5.0","scenes":{"active_scene":"__raw__","definitions":[)"
+    cfg_out << R"({"version":">=3.0.0","scenes":{"active_scene":"__raw__","definitions":[)"
                R"({"id":"__raw__","label":"Raw","count":0,"context_lines":10}]}})";
   }
 

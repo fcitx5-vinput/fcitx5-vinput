@@ -47,7 +47,7 @@ int main(int argc, char* argv[]) {
   } else {
     IBusComponent* component = ibus_component_new(
         kComponentName, "Vinput Voice Input Engine", "0.0.0", "GPL-3.0-or-later",
-        "Vinput Contributors", "https://github.com/fcitx5-vinput/fcitx5-vinput", "", "vinput");
+        "Vinput Contributors", "https://github.com/vinput-universe/vinput", "", "vinput");
     ibus_component_add_engine(component,
                               ibus_engine_desc_new(kEngineName, "Vinput Voice Input",
                                                    "Voice input frontend for vinput-daemon", "zh",

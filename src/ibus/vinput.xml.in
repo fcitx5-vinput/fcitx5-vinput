@@ -6,7 +6,7 @@
   <version>@PROJECT_VERSION@</version>
   <author>Vinput Contributors</author>
   <license>GPL-3.0-or-later</license>
-  <homepage>https://github.com/fcitx5-vinput/fcitx5-vinput</homepage>
+  <homepage>https://github.com/vinput-universe/vinput</homepage>
   <textdomain>vinput</textdomain>
   <engines>
     <engine>
