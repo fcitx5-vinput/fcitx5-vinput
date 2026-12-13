@@ -356,7 +356,7 @@ jobs:
             --require-bin vinput-gui
             --require-bin vinput-daemon
             --require-bin vinput
-            --require-file 'usr/share/fcitx5-vinput/translations/zh_CN.qm'
+            --require-file 'usr/share/vinput/translations/zh_CN.qm'
             --forbid-needed 'libssl.so.*'
             --forbid-needed 'libcrypto.so.*'
             --forbid-needed 'libpipewire-0.3.so.*'

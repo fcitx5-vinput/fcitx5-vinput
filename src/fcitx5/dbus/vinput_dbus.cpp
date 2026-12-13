@@ -968,7 +968,7 @@ void VinputEngine::sendNotification(const std::string& message, const char* icon
   auto* notifications = instance_->addonManager().addon("notifications", true);
   if (notifications != nullptr) {
     notifications->call<fcitx::INotifications::sendNotification>(
-        "fcitx5-vinput", 0, icon, title, message, std::vector<std::string>{}, timeout_ms,
+        "vinput", 0, icon, title, message, std::vector<std::string>{}, timeout_ms,
         fcitx::NotificationActionCallback{}, fcitx::NotificationClosedCallback{});
   } else {
     VLOG_WARN("vinput: {}: {}", title, message);

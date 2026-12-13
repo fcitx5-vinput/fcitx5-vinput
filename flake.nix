@@ -97,7 +97,7 @@
 
               postInstall = ''
                 ${lib.optionalString enableLocalAsr ''
-                  rm -f $out/lib/fcitx5-vinput/libonnxruntime.so
+                  rm -f $out/lib/vinput/libonnxruntime.so
                 ''}
 
                 for program in "$out"/bin/*; do

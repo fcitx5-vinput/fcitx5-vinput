@@ -89,7 +89,7 @@ bool SendDesktopNotification(sd_bus* bus, const vinput::notify::Notification& no
   // 3. app_icon (s)
   // 4. summary (s)
   // 5. body (s)
-  r = sd_bus_message_append(m, "susss", "fcitx5-vinput", static_cast<std::uint32_t>(0), icon,
+  r = sd_bus_message_append(m, "susss", "vinput", static_cast<std::uint32_t>(0), icon,
                             notification.title.c_str(), notification.body.c_str());
   if (r < 0) {
     VLOG_WARN("failed to append notification payload for '{}': {}", notification.title, r);

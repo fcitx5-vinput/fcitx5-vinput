@@ -47,7 +47,7 @@ bool TryLoadCandidatesFromRoot(QTranslator& translator, const QString& root,
                                const QStringList& candidates) {
   for (const auto& name : candidates) {
     // System path pattern
-    QString path = QDir(root).filePath("fcitx5-vinput/translations/" + name + ".qm");
+    QString path = QDir(root).filePath("vinput/translations/" + name + ".qm");
     if (translator.load(path)) {
       return true;
     }

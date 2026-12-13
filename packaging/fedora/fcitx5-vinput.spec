@@ -3,8 +3,8 @@
 
 %if %{with local_asr}
 %global sherpa_onnx_ver @SHERPA_ONNX_VERSION@
-%global __provides_exclude_from ^%{_libdir}/fcitx5-vinput/.*$
-%global __requires_exclude_from ^%{_libdir}/fcitx5-vinput/.*$
+%global __provides_exclude_from ^%{_libdir}/vinput/.*$
+%global __requires_exclude_from ^%{_libdir}/vinput/.*$
 %global __requires_exclude ^lib(onnxruntime|sherpa-onnx-c-api|sherpa-onnx-cxx-api)\\.so(\\(.*\\))?$
 Name:           fcitx5-vinput
 Source1:        sherpa-onnx-v%{sherpa_onnx_ver}-linux-x64-shared-no-tts.tar.bz2
@@ -95,13 +95,13 @@ bash scripts/build-sherpa-onnx.sh %{sherpa_onnx_ver} %{_builddir}/sherpa-onnx-in
 %{_bindir}/vinput-gui
 %{_libdir}/fcitx5/fcitx5-vinput.so
 %if %{with local_asr}
-%{_libdir}/fcitx5-vinput/
+%{_libdir}/vinput/
 %endif
 %{_datadir}/fcitx5/addon/vinput.conf
 %{_datadir}/dbus-1/services/org.vinput.Daemon.service
 %{_datadir}/systemd/user/vinput-daemon.service
-%{_datadir}/locale/*/LC_MESSAGES/fcitx5-vinput.mo
-%{_datadir}/fcitx5-vinput/
+%{_datadir}/locale/*/LC_MESSAGES/vinput.mo
+%{_datadir}/vinput/
 %{_datadir}/applications/vinput-gui.desktop
 %{_datadir}/icons/hicolor/
 %{_mandir}/man*/*

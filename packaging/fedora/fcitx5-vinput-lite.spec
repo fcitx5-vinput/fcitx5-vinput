@@ -67,8 +67,8 @@ export CXX=clang++
 %{_datadir}/fcitx5/addon/vinput.conf
 %{_datadir}/dbus-1/services/org.vinput.Daemon.service
 %{_datadir}/systemd/user/vinput-daemon.service
-%{_datadir}/locale/*/LC_MESSAGES/fcitx5-vinput.mo
-%{_datadir}/fcitx5-vinput/
+%{_datadir}/locale/*/LC_MESSAGES/vinput.mo
+%{_datadir}/vinput/
 %{_datadir}/applications/vinput-gui.desktop
 %{_datadir}/icons/hicolor/
 %{_mandir}/man*/*

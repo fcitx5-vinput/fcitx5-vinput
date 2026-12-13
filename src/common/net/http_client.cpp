@@ -356,7 +356,7 @@ CurlHeaderList BuildHeaderList(const HttpRequest& request) {
     }
   }
   if (!HasHeader(request.headers, "user-agent")) {
-    header_list.Append("User-Agent: fcitx5-vinput");
+    header_list.Append("User-Agent: vinput");
   }
   if (!HasHeader(request.headers, "expect")) {
     header_list.Append("Expect:");

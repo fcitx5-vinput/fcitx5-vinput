@@ -20,6 +20,8 @@ namespace vinput::i18n {
 
 namespace {
 
+constexpr const char* kTextDomain = "vinput";
+
 std::vector<std::string> LocaleCandidates() {
   std::vector<std::string> candidates;
   const auto add_candidate = [&candidates](const char* value) {
@@ -90,7 +92,8 @@ const char* ResolveLocaleDir() {
   std::error_code ec;
   if (fs::exists(build_locale_dir, ec) && !ec) {
     for (const auto& locale : LocaleCandidates()) {
-      const auto mo_path = build_locale_dir / locale / "LC_MESSAGES" / "fcitx5-vinput.mo";
+      const auto mo_path =
+          build_locale_dir / locale / "LC_MESSAGES" / (std::string(kTextDomain) + ".mo");
       if (fs::exists(mo_path, ec) && !ec) {
         return VINPUT_BUILD_LOCALEDIR;
       }
@@ -104,9 +107,9 @@ const char* ResolveLocaleDir() {
 void Init() {
   setlocale(LC_ALL, "");
   ApplyPreferredMessageLocale();
-  bindtextdomain("fcitx5-vinput", ResolveLocaleDir());
-  bind_textdomain_codeset("fcitx5-vinput", "UTF-8");
-  textdomain("fcitx5-vinput");
+  bindtextdomain(kTextDomain, ResolveLocaleDir());
+  bind_textdomain_codeset(kTextDomain, "UTF-8");
+  textdomain(kTextDomain);
 }
 
 } // namespace vinput::i18n

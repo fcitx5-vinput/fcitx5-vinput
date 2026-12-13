@@ -71,15 +71,15 @@ set(VINPUT_DBUS_SERVICE_DIR
     CACHE PATH "Install directory for the vinput D-Bus activation file"
 )
 set(VINPUT_RUNTIME_LIBDIR
-    "${CMAKE_INSTALL_LIBDIR}/fcitx5-vinput"
+    "${CMAKE_INSTALL_LIBDIR}/vinput"
     CACHE PATH "Install directory for bundled sherpa-onnx runtime libraries"
 )
 set(VINPUT_ASR_PROVIDER_DIR
-    "${CMAKE_INSTALL_DATAROOTDIR}/fcitx5-vinput/asr-providers"
+    "${CMAKE_INSTALL_DATAROOTDIR}/vinput/asr-providers"
     CACHE PATH "Install directory for built-in ASR provider scripts"
 )
 set(VINPUT_LLM_ADAPTOR_DIR
-    "${CMAKE_INSTALL_DATAROOTDIR}/fcitx5-vinput/llm-adapters"
+    "${CMAKE_INSTALL_DATAROOTDIR}/vinput/llm-adapters"
     CACHE PATH "Install directory for built-in LLM adapter scripts"
 )
 set(VINPUT_RUNTIME_MODE

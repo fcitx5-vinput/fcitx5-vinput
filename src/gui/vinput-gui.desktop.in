@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Vinput GUI
-Comment=Configure fcitx5-vinput settings and devices
+Comment=Configure Vinput voice input settings and devices
 Exec=vinput-gui
 Icon=vinput-gui
 Categories=Utility;

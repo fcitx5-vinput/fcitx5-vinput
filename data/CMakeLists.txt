@@ -2,7 +2,7 @@
 # completions.
 
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/default-config.json
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/fcitx5-vinput
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/vinput
 )
 
 # Manual pages (English)

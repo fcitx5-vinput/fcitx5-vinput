@@ -123,7 +123,5 @@ foreach (
 endforeach ()
 
 if (VINPUT_GUI_QM)
-  install(FILES ${VINPUT_GUI_QM}
-          DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/fcitx5-vinput/translations
-  )
+  install(FILES ${VINPUT_GUI_QM} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/vinput/translations)
 endif ()
