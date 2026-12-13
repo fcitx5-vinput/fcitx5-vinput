@@ -1,8 +1,8 @@
 <div align="center">
 
-# fcitx5-vinput
+# Vinput
 
-**Voice input for Fcitx5 — local and cloud ASR, LLM rewriting, cross-distro packages**
+**Voice input for Linux desktops (Fcitx5, Fcitx4, IBus) — local and cloud ASR, LLM rewriting, cross-distro packages**
 
 [![License](https://img.shields.io/github/license/vinput-universe/vinput)](LICENSE)
 [![CI](https://github.com/vinput-universe/vinput/actions/workflows/release.yml/badge.svg)](https://github.com/vinput-universe/vinput/actions/workflows/release.yml)
@@ -18,43 +18,46 @@ https://github.com/user-attachments/assets/5a548a68-153c-4842-bab6-926f30bb720e
 
 ## Features
 
+- **Multi-frontend architecture** — decoupled `vinput-daemon` (`org.vinput.Daemon` D-Bus) with modular frontends for **Fcitx5** (`fcitx5-vinput`), **Fcitx4** (`fcitx4-vinput`), and **IBus** (`ibus-vinput`)
 - **Two trigger modes** — tap to toggle recording, or hold to push-to-talk
-- **Local & cloud ASR** — offline [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) models or cloud providers (Doubao, Aliyun Bailian, ElevenLabs, OpenAI-compatible), switchable at runtime from the command palette (`Shift_R` → `/asr`)
+- **Local & cloud ASR** — offline [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) models or cloud providers (Doubao, Aliyun Bailian, ElevenLabs, OpenAI-compatible)
 - **LLM post-processing** — error correction, formatting, translation via scenes
 - **Command mode** — select text, speak an instruction, release to apply
-- **GUI & CLI** — `vinput-gui` for quick setup, `vinput` CLI for full control
-- **Cross-distro** — Arch, Fedora, Ubuntu/Debian, Nix, Flatpak
+- **GUI & CLI** — `vinput-gui` (with automatic IM environment adaptation) and `vinput` CLI
+- **Cross-distro** — Arch, Fedora, openSUSE, Ubuntu/Debian, Nix, Flatpak
+
+## Package Structure
+
+Vinput 3.0 splits the core runtime and input-method frontends into independent packages. Pick **one core package** plus **whichever frontend package(s)** match your desktop:
+
+| Package | Contents |
+|---------|----------|
+| `vinput` | Core (`vinput-daemon`, `vinput` CLI, `vinput-gui`) with local `sherpa-onnx` ASR |
+| `vinput-lite` | Core (`vinput-daemon`, `vinput` CLI, `vinput-gui`) without local ONNX runtime (cloud ASR + LLM) |
+| `fcitx5-vinput` | Fcitx5 addon (`fcitx5-vinput.so`) |
+| `fcitx4-vinput` | Fcitx4 global module addon (`fcitx-vinput.so`) |
+| `ibus-vinput` | Lightweight IBus engine (`ibus-engine-vinput`) |
 
 ## Installation
-
-### Arch Linux ([archlinuxcn](https://www.archlinuxcn.org/archlinux-cn-repo-and-mirror/) / AUR)
-
-If you use the [archlinuxcn](https://www.archlinuxcn.org/archlinux-cn-repo-and-mirror/) repository, install the repo-built package:
-
-```bash
-sudo pacman -S fcitx5-vinput
-```
-
-The AUR binary package is also available:
-
-```bash
-# Full version (with local sherpa-onnx runtime)
-yay -S fcitx5-vinput-bin
-
-# Lite version (cloud-only, zero local ONNX runtime)
-yay -S fcitx5-vinput-lite-bin
-```
 
 ### Fedora (COPR)
 
 ```bash
 sudo dnf copr enable xifan/fcitx5-vinput-bin
 
-# Full version (with local sherpa-onnx runtime)
-sudo dnf install fcitx5-vinput
+# Install core (vinput or vinput-lite) + your chosen frontend(s):
+sudo dnf install vinput fcitx5-vinput
+# Or for IBus / Fcitx4 / Lite:
+sudo dnf install vinput-lite ibus-vinput
+sudo dnf install vinput fcitx4-vinput
+```
 
-# Lite version (cloud-only, zero local ONNX runtime)
-sudo dnf install fcitx5-vinput-lite
+### openSUSE Leap
+
+Download `vinput` (or `vinput-lite`) plus your frontend RPM (`fcitx5-vinput`, `fcitx4-vinput`, or `ibus-vinput`) from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
+
+```bash
+sudo zypper install ./vinput-*.rpm ./fcitx5-vinput-*.rpm
 ```
 
 ### Ubuntu 24.04 (PPA)
@@ -63,37 +66,49 @@ sudo dnf install fcitx5-vinput-lite
 sudo add-apt-repository ppa:xifan233/ppa
 sudo apt update
 
-# Full version (with local sherpa-onnx runtime)
-sudo apt install fcitx5-vinput
-
-# Lite version (cloud-only, zero local ONNX runtime)
-sudo apt install fcitx5-vinput-lite
+# Install core (vinput or vinput-lite) + your chosen frontend(s):
+sudo apt install vinput fcitx5-vinput
+# Or for IBus / Fcitx4 / Lite:
+sudo apt install vinput-lite ibus-vinput
+sudo apt install vinput fcitx4-vinput
 ```
 
 ### Ubuntu / Debian (manual)
 
-```bash
-# Download latest .deb from GitHub Releases
-# Full version (with local sherpa-onnx runtime):
-sudo dpkg -i fcitx5-vinput_*.deb
-sudo apt-get install -f
+Download the core `.deb` (`vinput` or `vinput-lite`) and your frontend `.deb` (`fcitx5-vinput`, `fcitx4-vinput`, or `ibus-vinput`) from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
 
-# Lite version (cloud-only, zero local ONNX runtime):
-sudo dpkg -i fcitx5-vinput-lite_*.deb
-sudo apt-get install -f
+```bash
+sudo apt install ./vinput_*.deb ./fcitx5-vinput_*.deb
+# Or with IBus / Fcitx4 / Lite:
+sudo apt install ./vinput-lite_*.deb ./ibus-vinput_*.deb
+sudo apt install ./vinput_*.deb ./fcitx4-vinput_*.deb
 ```
+
+### Arch Linux
+
+Download split `.pkg.tar.zst` packages from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) (or build from `packaging/arch/`):
+
+```bash
+sudo pacman -U vinput-*.pkg.tar.zst fcitx5-vinput-*.pkg.tar.zst
+# Or with IBus / Lite:
+sudo pacman -U vinput-lite-*.pkg.tar.zst ibus-vinput-*.pkg.tar.zst
+```
+
+For Fcitx4 on Arch Linux (requires `fcitx` from AUR), build the standalone frontend using `packaging/arch/PKGBUILD.fcitx4.in`.
 
 ### Nix (flake)
 
-Supports `x86_64-linux` and `aarch64-linux`. Both full and lite packages are cached on Cachix.
+Supports `x86_64-linux` and `aarch64-linux`. There is no opinionated `default` package — explicitly pick core (`vinput` or `vinput-lite`) plus your frontend (`fcitx5-vinput` or `ibus-vinput`):
 
 ```nix
-inputs.fcitx5-vinput.url = "github:vinput-universe/vinput";
+inputs.vinput.url = "github:vinput-universe/vinput";
 
-# Full version (default):
-#   inputs.fcitx5-vinput.packages.${system}.default
-# Lite version (cloud-only, zero local ONNX runtime):
-#   inputs.fcitx5-vinput.packages.${system}.fcitx5-vinput-lite
+# Core packages:
+#   inputs.vinput.packages.${system}.vinput
+#   inputs.vinput.packages.${system}.vinput-lite
+# Frontend packages:
+#   inputs.vinput.packages.${system}.fcitx5-vinput
+#   inputs.vinput.packages.${system}.ibus-vinput
 ```
 
 Binary cache via [Cachix](https://fcitx5-vinput.cachix.org):
@@ -105,9 +120,9 @@ nixConfig = {
 };
 ```
 
-Full Home Manager example in the [install docs](https://vinput-universe.github.io/install/).
+Full Home Manager / NixOS examples in the [install docs](https://vinput-universe.github.io/install/).
 
-### Flatpak
+### Flatpak (Fcitx5 sandboxed addon)
 
 ```bash
 flatpak remote-add --if-not-exists xifan https://xifan2333.github.io/flatpak-auto/xifan.flatpakrepo
@@ -130,57 +145,91 @@ flatpak kill org.fcitx.Fcitx5
 
 ### GitHub Releases
 
-Download the package for your system from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) (both full and lite variants are provided):
+Download packages from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
 
 | Package | Applicable Systems | Notes |
 |---------|--------------------|-------|
-| `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+, Linux Mint 22+ | glibc 2.39+, Qt 6 |
-| `*debian12_{amd64,arm64}.deb` | Debian 12+ and Debian 12-based distros | glibc 2.36+, Qt 6 |
-| `*debian11_{amd64,arm64}.deb` | Debian 11, Kylin V10 SP1, UOS V20, and other legacy Debian-based distros | glibc 2.31+, Qt 5 (`>= 5.12`) |
-| `*.rpm` | Fedora 43+, openSUSE Leap 15.6+ | Qt 6 |
-| `*.pkg.tar.zst` | Arch Linux and Arch-based distros | Qt 6 |
-| `*.flatpak` | Systems running Flatpak `org.fcitx.Fcitx5` | Sandboxed addon |
-| `*_linux_{x86_64,aarch64}_*.tar.gz` | Generic Linux (`x86_64` / `aarch64`) | Built on Ubuntu 24.04 baseline |
+| `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+, Linux Mint 22+ | glibc 2.39+, Qt 6; split `vinput`/`vinput-lite` + `fcitx5-vinput` + `fcitx4-vinput` + `ibus-vinput` |
+| `*debian12_{amd64,arm64}.deb` | Debian 12+ and Debian 12-based distros | glibc 2.36+, Qt 6; split core + 3 frontends |
+| `*debian11_{amd64,arm64}.deb` | Debian 11, Kylin V10 SP1, UOS V20, legacy Debian-based distros | glibc 2.31+, Qt 5 (`>= 5.12`); split core + 3 frontends |
+| `*.rpm` | Fedora 43+, openSUSE Leap 15.6+ | Qt 6; split core + 3 frontends |
+| `*.pkg.tar.zst` | Arch Linux and Arch-based distros | Qt 6; split `vinput`/`vinput-lite` + `fcitx5-vinput` + `ibus-vinput` |
+| `*.flatpak` | Systems running Flatpak `org.fcitx.Fcitx5` | Sandboxed Fcitx5 addon |
+| `vinput_*_linux_{x86_64,aarch64}_*.tar.gz` | Generic Linux (`x86_64` / `aarch64`) | Built on Ubuntu 24.04 baseline |
 
 ### Minimum Support Baseline & Build from Source
 
-- **Minimum runtime baseline:** `glibc 2.31+` (`GLIBCXX_3.4.28+`), `PulseAudio` or `pipewire-pulse` (via `libpulse`), `Fcitx5 5.0.5+`, `Qt 5.12+` or `Qt 6.x`. Legacy systems that default to Fcitx4 or an outdated Fcitx5 snapshot (such as Kylin V10 SP1, which ships `0.0~git20200128`) require upgrading to `Fcitx5 >= 5.0.5` (for example from Debian 11 / bullseye); Fcitx4 is not supported.
-- **Build dependencies:** `cmake`, `fcitx5 (>= 5.0.5)`, `libpulse`, `libcurl`, `libarchive`, `libsystemd`, `Qt 5 (>= 5.12)` or `Qt 6` (default `auto` prefers Qt 6 and falls back to Qt 5; override with `-DVINPUT_QT_MAJOR=6|5`)
+- **Minimum runtime baseline:** `glibc 2.31+` (`GLIBCXX_3.4.28+`), `PulseAudio` or `pipewire-pulse` (via `libpulse`), `Qt 5.12+` or `Qt 6.x`, plus any supported input method framework (`Fcitx5 >= 5.0.5`, `Fcitx4`, or `IBus`).
+- **Build options:**
+  - `-DVINPUT_BUILD_CORE=ON|OFF` — daemon, CLI, GUI, data, translations (default `ON`)
+  - `-DVINPUT_ENABLE_LOCAL_ASR=ON|OFF` — local `sherpa-onnx` runtime (default `ON`)
+  - `-DVINPUT_BUILD_FCITX5_ADDON=ON|OFF` — Fcitx5 addon (default `ON`)
+  - `-DVINPUT_BUILD_FCITX4_ADDON=ON|OFF` — Fcitx4 addon (default `OFF`)
+  - `-DVINPUT_BUILD_IBUS_FRONTEND=ON|OFF` — IBus engine (default `OFF`)
+  - `-DVINPUT_QT_MAJOR=auto|6|5` — Qt version selection (default `auto`)
 
 ```bash
-# Full version (with local sherpa-onnx ASR runtime)
+# Full core + all three frontends
 sudo bash scripts/build-sherpa-onnx.sh
-cmake --preset release-clang-mold
+cmake --preset release-clang-mold \
+  -DVINPUT_BUILD_FCITX5_ADDON=ON \
+  -DVINPUT_BUILD_FCITX4_ADDON=ON \
+  -DVINPUT_BUILD_IBUS_FRONTEND=ON
 cmake --build --preset release-clang-mold
 sudo cmake --install build
 
-# Lite version (pure cloud ASR + LLM, zero sherpa-onnx dependency)
-cmake --preset release-clang-mold -DVINPUT_ENABLE_LOCAL_ASR=OFF
+# Lite core + IBus frontend only
+cmake --preset release-clang-mold \
+  -DVINPUT_ENABLE_LOCAL_ASR=OFF \
+  -DVINPUT_BUILD_FCITX5_ADDON=OFF \
+  -DVINPUT_BUILD_IBUS_FRONTEND=ON
 cmake --build --preset release-clang-mold
 sudo cmake --install build
 ```
 
 ## Quick start
 
+1. Enable and start the daemon:
+
 ```bash
 systemctl --user enable --now vinput-daemon.service
+```
+
+2. Open **Vinput GUI** (`vinput-gui`) → **Resources → Models** → download and activate an ASR model (or configure a cloud ASR provider).
+
+3. Enable your chosen frontend:
+
+### Fcitx5 (`fcitx5-vinput`)
+
+```bash
 fcitx5 -r
 ```
 
-Open **Vinput GUI** → **Resources → Models** → download and activate a model. Then:
+Fcitx5 automatically loads the `Vinput` module addon. All keys can be customized in **Fcitx5 Configuration → Addons → Vinput**.
 
-- **Tap** `Alt_R` — start/stop recording
-- **Hold** `Alt_R` — push-to-talk
+### IBus (`ibus-vinput`)
+
+```bash
+ibus restart
+```
+
+Add **Vinput Voice Input** (`vinput`) in your desktop input sources (e.g. GNOME Settings → Keyboard → Input Sources, or `ibus-setup`), then switch to it with your desktop input-method shortcut (e.g. `Super+Space`) when dictating.
+
+### Fcitx4 (`fcitx4-vinput`)
+
+```bash
+fcitx -r
+```
+
+Fcitx4 automatically loads the global `fcitx-vinput` module addon across all active Fcitx4 input methods (no input-method switching needed).
 
 ## Key bindings
 
 | Key | Default | Function |
 |-----|---------|----------|
-| Trigger Key | `Alt_R` | Tap to toggle recording; hold to push-to-talk |
-| Command Key | `Control_R` | Hold after selecting text to modify with voice |
-| Command Palette Key | `Shift_R` | Open unified command palette (/model, /asr, /scene, /proc) |
-
-All keys can be customized in Fcitx5 configuration.
+| Trigger Key | `Alt_R` | Tap (< 200ms) to toggle recording; hold (>= 200ms) to push-to-talk |
+| Command Key | `Control_R` | Hold after selecting text to rewrite with voice command |
+| Menu / Palette Key | `Shift_R` | Fcitx5: unified command palette (`/model`, `/asr`, `/scene`, `/proc`); Fcitx4 & IBus: scene selection menu |
 
 ## Documentation
 
