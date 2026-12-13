@@ -6,6 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "common/registry/registry_i18n.h"
+#include "common/registry/registry_models.h"
+#include "common/registry/registry_scripts.h"
 #include "common/utils/file_utils.h"
 #include "common/utils/sandbox.h"
 #include "common/utils/scope_guard.h"
@@ -14,6 +17,7 @@
 #include "cli/config/register.h"
 #include "cli/control/register.h"
 #include "cli/runtime/systemd_client.h"
+#include "cli/utils/resource_utils.h"
 
 namespace {
 
@@ -234,6 +238,42 @@ void TestJournalctlLogsDisablesPager() {
   TEST_ASSERT(recorded->find("-p warning") != std::string::npos);
 }
 
+void TestDisplayMapsMergeLocalOnlyI18nEntries() {
+  const vinput::registry::I18nMap i18n_map = {
+      {"provider.remote.demo.title", "Remote Demo"},
+      {"provider.remote.demo.description", "Remote desc"},
+      {"provider.local.custom.title", "Local Custom"},
+      {"provider.local.custom.description", "Local desc"},
+      {"model.local.custom.title", "Local Model"},
+      {"model.local.custom.description", "Local model desc"},
+  };
+
+  vinput::script::RegistryEntry remote_entry;
+  remote_entry.id = "provider.remote.demo";
+  remote_entry.short_id = "demo";
+  remote_entry.readme_url = "https://example.com/demo";
+
+  const auto script_map = vinput::cli::BuildScriptDisplayMap({remote_entry}, i18n_map);
+  const auto remote_it = script_map.find("provider.remote.demo");
+  TEST_ASSERT(remote_it != script_map.end());
+  TEST_ASSERT(remote_it->second.short_id == "demo");
+  TEST_ASSERT(remote_it->second.title == "Remote Demo");
+  TEST_ASSERT(remote_it->second.readme_url == "https://example.com/demo");
+
+  const auto local_it = script_map.find("provider.local.custom");
+  TEST_ASSERT(local_it != script_map.end());
+  TEST_ASSERT(local_it->second.title == "Local Custom");
+  TEST_ASSERT(local_it->second.description == "Local desc");
+  TEST_ASSERT(vinput::cli::HumanizeResourceId(script_map, "provider.local.custom") ==
+              "provider.local.custom");
+
+  const auto model_map = vinput::cli::BuildModelDisplayMap({}, i18n_map);
+  const auto model_it = model_map.find("model.local.custom");
+  TEST_ASSERT(model_it != model_map.end());
+  TEST_ASSERT(model_it->second.title == "Local Model");
+  TEST_ASSERT(model_it->second.description == "Local model desc");
+}
+
 } // namespace
 
 int main() {
@@ -247,6 +287,7 @@ int main() {
   TestReceiverSubcommandsAndAliases();
   TestListenRemoved();
   TestJournalctlLogsDisablesPager();
+  TestDisplayMapsMergeLocalOnlyI18nEntries();
   std::cout << "All CLI command tests passed successfully.\n";
   return 0;
 }
