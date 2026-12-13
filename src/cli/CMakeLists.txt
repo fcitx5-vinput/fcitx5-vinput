@@ -51,4 +51,8 @@ target_include_directories(cli PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 target_link_libraries(cli PRIVATE cli_lib)
 
-install(TARGETS cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(
+  TARGETS cli
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  COMPONENT core
+)

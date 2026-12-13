@@ -101,9 +101,16 @@ target_link_libraries(
           PkgConfig::SDBUS
 )
 
-install(TARGETS gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-
-install(FILES ${VINPUT_GUI_DESKTOP_FILE} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
+install(
+  TARGETS gui
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  COMPONENT core
+)
+install(
+  FILES ${VINPUT_GUI_DESKTOP_FILE}
+  DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
+  COMPONENT core
+)
 
 foreach (
   SIZE
@@ -117,11 +124,17 @@ foreach (
   256
   512
 )
-  install(FILES ${CMAKE_SOURCE_DIR}/data/icons/hicolor/${SIZE}x${SIZE}/apps/vinput-gui.png
-          DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${SIZE}x${SIZE}/apps
+  install(
+    FILES ${CMAKE_SOURCE_DIR}/data/icons/hicolor/${SIZE}x${SIZE}/apps/vinput-gui.png
+    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${SIZE}x${SIZE}/apps
+    COMPONENT core
   )
 endforeach ()
 
 if (VINPUT_GUI_QM)
-  install(FILES ${VINPUT_GUI_QM} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/vinput/translations)
+  install(
+    FILES ${VINPUT_GUI_QM}
+    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/vinput/translations
+    COMPONENT core
+  )
 endif ()

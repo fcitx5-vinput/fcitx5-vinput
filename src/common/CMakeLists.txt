@@ -29,25 +29,7 @@ set(VINPUT_CONFIG_SOURCES
 
 add_library(config STATIC ${VINPUT_CONFIG_SOURCES})
 
-set(VINPUT_REGISTRY_SOURCES
-    asr/bpe_vocab_exporter.cpp
-    net/http_client.cpp
-    registry/registry_fetch.cpp
-    registry/registry_models.cpp
-    registry/registry_cache.cpp
-    registry/registry_scripts.cpp
-    registry/installed_manifest.cpp
-    utils/download_progress.cpp
-    utils/downloader.cpp
-)
-
-add_library(common STATIC ${VINPUT_REGISTRY_SOURCES})
-
-set_target_properties(common PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME "vinput-common")
-
 set_target_properties(config PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME "vinput-config")
-
-target_include_directories(common PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 target_include_directories(config PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_BINARY_DIR})
 
@@ -67,16 +49,36 @@ target_link_libraries(
          Threads::Threads
 )
 
-target_link_libraries(
-  common PUBLIC config CURL::libcurl LibArchive::LibArchive indicators::indicators
-)
+if (VINPUT_BUILD_CORE)
+  set(VINPUT_REGISTRY_SOURCES
+      asr/bpe_vocab_exporter.cpp
+      net/http_client.cpp
+      registry/registry_fetch.cpp
+      registry/registry_models.cpp
+      registry/registry_cache.cpp
+      registry/registry_scripts.cpp
+      registry/installed_manifest.cpp
+      utils/download_progress.cpp
+      utils/downloader.cpp
+  )
 
-add_library(pulse_device STATIC audio/pulse_device.cpp)
+  add_library(common STATIC ${VINPUT_REGISTRY_SOURCES})
 
-set_target_properties(
-  pulse_device PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME "vinput-pulse-device"
-)
+  set_target_properties(common PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME "vinput-common")
 
-target_include_directories(pulse_device PUBLIC ${CMAKE_SOURCE_DIR}/src)
+  target_include_directories(common PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
-target_link_libraries(pulse_device PUBLIC config PkgConfig::PULSEAUDIO)
+  target_link_libraries(
+    common PUBLIC config CURL::libcurl LibArchive::LibArchive indicators::indicators
+  )
+
+  add_library(pulse_device STATIC audio/pulse_device.cpp)
+
+  set_target_properties(
+    pulse_device PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME "vinput-pulse-device"
+  )
+
+  target_include_directories(pulse_device PUBLIC ${CMAKE_SOURCE_DIR}/src)
+
+  target_link_libraries(pulse_device PUBLIC config PkgConfig::PULSEAUDIO)
+endif ()

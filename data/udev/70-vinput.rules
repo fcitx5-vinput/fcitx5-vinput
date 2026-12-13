@@ -1,4 +1,4 @@
-# Udev rules for fcitx5-vinput hardware triggers
+# Udev rules for Vinput hardware triggers
 # Enables unprivileged access for local seat users via systemd-logind / elogind uaccess
 # and provides group fallback for non-systemd environments (e.g. Alpine, seatd).
 

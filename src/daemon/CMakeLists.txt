@@ -94,15 +94,33 @@ configure_file(
   "${CMAKE_SOURCE_DIR}/data/org.vinput.Daemon.service.in" "${VINPUT_DBUS_SERVICE_FILE}" @ONLY
 )
 
-install(TARGETS daemon DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES "${VINPUT_SYSTEMD_SERVICE_FILE}" DESTINATION "${VINPUT_SYSTEMD_USER_DIR}")
-install(FILES "${VINPUT_DBUS_SERVICE_FILE}" DESTINATION "${VINPUT_DBUS_SERVICE_DIR}")
+install(
+  TARGETS daemon
+  DESTINATION ${CMAKE_INSTALL_BINDIR}
+  COMPONENT core
+)
+install(
+  FILES "${VINPUT_SYSTEMD_SERVICE_FILE}"
+  DESTINATION "${VINPUT_SYSTEMD_USER_DIR}"
+  COMPONENT core
+)
+install(
+  FILES "${VINPUT_DBUS_SERVICE_FILE}"
+  DESTINATION "${VINPUT_DBUS_SERVICE_DIR}"
+  COMPONENT core
+)
 if (VINPUT_ENABLE_LOCAL_ASR AND VINPUT_RUNTIME_MODE STREQUAL "bundled")
-  install(FILES "${SHERPA_ONNX_C_LIB}" "${ONNXRUNTIME_LIB}" DESTINATION "${VINPUT_RUNTIME_LIBDIR}")
+  install(
+    FILES "${SHERPA_ONNX_C_LIB}" "${ONNXRUNTIME_LIB}"
+    DESTINATION "${VINPUT_RUNTIME_LIBDIR}"
+    COMPONENT core
+  )
 endif ()
 # VAD model (optional — daemon gracefully degrades if missing)
 if (VINPUT_ENABLE_LOCAL_ASR AND EXISTS "${CMAKE_SOURCE_DIR}/data/vad/silero_vad.onnx")
-  install(FILES "${CMAKE_SOURCE_DIR}/data/vad/silero_vad.onnx"
-          DESTINATION "${VINPUT_VAD_MODEL_DIR}"
+  install(
+    FILES "${CMAKE_SOURCE_DIR}/data/vad/silero_vad.onnx"
+    DESTINATION "${VINPUT_VAD_MODEL_DIR}"
+    COMPONENT core
   )
 endif ()

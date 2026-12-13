@@ -7,14 +7,17 @@ find_package(Gettext REQUIRED)
 set(THREADS_PREFER_PTHREAD_FLAG TRUE)
 find_package(Threads REQUIRED)
 
-find_package(LibArchive REQUIRED)
-find_package(CURL REQUIRED)
+if (VINPUT_BUILD_CORE)
+  find_package(LibArchive REQUIRED)
+  find_package(CURL REQUIRED)
+  # Import PulseAudio client library via pkg-config
+  pkg_check_modules(PULSEAUDIO REQUIRED IMPORTED_TARGET libpulse)
+endif ()
 
-# Import systemd / sd-bus via pkg-config
-pkg_check_modules(SDBUS REQUIRED IMPORTED_TARGET libsystemd)
-
-# Import PulseAudio client library via pkg-config
-pkg_check_modules(PULSEAUDIO REQUIRED IMPORTED_TARGET libpulse)
+if (VINPUT_BUILD_CORE OR VINPUT_BUILD_FCITX5_ADDON OR VINPUT_BUILD_FCITX4_ADDON)
+  # Import systemd / sd-bus via pkg-config
+  pkg_check_modules(SDBUS REQUIRED IMPORTED_TARGET libsystemd)
+endif ()
 
 if (VINPUT_BUILD_FCITX4_ADDON)
   pkg_check_modules(FCITX4 REQUIRED IMPORTED_TARGET fcitx fcitx-utils fcitx-config)
@@ -28,10 +31,10 @@ endif ()
 # (src/gui, tests) inherit Qt*Core_VERSION_* and QT_DEFAULT_MAJOR_VERSION natively for AUTOMOC and
 # Qt CMake macros.
 set(VINPUT_QT_VERSION_MAJOR "")
-if (VINPUT_BUILD_GUI)
+if (VINPUT_BUILD_CORE AND VINPUT_BUILD_GUI)
   set(_vinput_qt_components Core Gui Widgets Network)
   set(_vinput_qt_required TRUE)
-elseif (BUILD_TESTING)
+elseif (VINPUT_BUILD_CORE AND BUILD_TESTING)
   set(_vinput_qt_components Core)
   set(_vinput_qt_required FALSE)
 endif ()

@@ -22,13 +22,15 @@ set_target_properties(
 
 target_include_directories(fcitx4-vinput PRIVATE "${CMAKE_SOURCE_DIR}/src")
 
-target_link_libraries(
-  fcitx4-vinput
-  PRIVATE common config PkgConfig::FCITX4 PkgConfig::SDBUS
-)
+target_link_libraries(fcitx4-vinput PRIVATE config PkgConfig::FCITX4 PkgConfig::SDBUS)
 
-install(TARGETS fcitx4-vinput DESTINATION "${VINPUT_FCITX4_ADDON_DIR}")
+install(
+  TARGETS fcitx4-vinput
+  DESTINATION "${VINPUT_FCITX4_ADDON_DIR}"
+  COMPONENT fcitx4
+)
 install(
   FILES ${CMAKE_CURRENT_SOURCE_DIR}/fcitx-vinput.conf
   DESTINATION "${VINPUT_FCITX4_ADDON_CONF_DIR}"
+  COMPONENT fcitx4
 )

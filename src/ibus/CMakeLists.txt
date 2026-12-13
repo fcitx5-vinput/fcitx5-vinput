@@ -19,13 +19,15 @@ add_executable(
 
 target_include_directories(ibus-engine-vinput PRIVATE "${CMAKE_SOURCE_DIR}/src")
 
-target_link_libraries(
-  ibus-engine-vinput
-  PRIVATE common config PkgConfig::IBUS
-)
+target_link_libraries(ibus-engine-vinput PRIVATE config PkgConfig::IBUS)
 
-install(TARGETS ibus-engine-vinput DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}")
+install(
+  TARGETS ibus-engine-vinput
+  DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}"
+  COMPONENT ibus
+)
 install(
   FILES ${CMAKE_CURRENT_BINARY_DIR}/vinput.xml
   DESTINATION "${VINPUT_IBUS_COMPONENT_DIR}"
+  COMPONENT ibus
 )

@@ -42,11 +42,16 @@ add_library(addon MODULE)
 target_link_libraries(addon PRIVATE addon_core)
 set_target_properties(addon PROPERTIES PREFIX "" OUTPUT_NAME "fcitx5-vinput")
 
-install(TARGETS addon DESTINATION "${FCITX_INSTALL_LIBDIR}/fcitx5")
+install(
+  TARGETS addon
+  DESTINATION "${FCITX_INSTALL_LIBDIR}/fcitx5"
+  COMPONENT fcitx5
+)
 
 configure_file(vinput-addon.conf.in vinput-addon.conf @ONLY)
 install(
   FILES "${CMAKE_CURRENT_BINARY_DIR}/vinput-addon.conf"
   DESTINATION "${FCITX_INSTALL_PKGDATADIR}/addon"
   RENAME vinput.conf
+  COMPONENT fcitx5
 )

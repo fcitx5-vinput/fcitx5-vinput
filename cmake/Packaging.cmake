@@ -1,64 +1,102 @@
-# cmake/Packaging.cmake CPack configuration for DEB, RPM, and source archive packaging.
+# cmake/Packaging.cmake CPack component configuration for DEB and RPM packaging.
 
 set(VINPUT_PACKAGE_RELEASE
     "1"
     CACHE STRING "Package release revision for distro packages"
 )
 set(VINPUT_PACKAGE_CONTACT
-    "fcitx5-vinput maintainers <noreply@github.com>"
+    "Vinput maintainers <noreply@github.com>"
     CACHE STRING "Contact metadata used by generated distro packages"
 )
 set(VINPUT_PACKAGE_HOMEPAGE_URL
-    ""
+    "https://github.com/vinput-universe/vinput"
     CACHE STRING "Homepage URL used by generated distro packages"
 )
 set(VINPUT_PACKAGE_DESCRIPTION_SUMMARY
-    "Offline voice input addon for Fcitx5 with optional OpenAI-compatible postprocess"
+    "Offline and cloud voice input daemon, CLI, and GUI for Linux desktops"
     CACHE STRING "Short description used by generated distro packages"
 )
 
 string(REPLACE "-" "~" VINPUT_DEBIAN_UPSTREAM_VERSION "${PROJECT_VERSION}")
+set(VINPUT_DEBIAN_EXACT_VERSION "${VINPUT_DEBIAN_UPSTREAM_VERSION}-${VINPUT_PACKAGE_RELEASE}")
+set(VINPUT_RPM_EXACT_VERSION "${PROJECT_VERSION}-${VINPUT_PACKAGE_RELEASE}")
 
-if (NOT VINPUT_ENABLE_LOCAL_ASR)
-  set(CPACK_PACKAGE_NAME "fcitx5-vinput-lite")
-  set(CPACK_DEBIAN_PACKAGE_NAME "fcitx5-vinput-lite")
-  set(CPACK_DEBIAN_PACKAGE_PROVIDES
-      "fcitx5-vinput (= ${VINPUT_DEBIAN_UPSTREAM_VERSION}-${VINPUT_PACKAGE_RELEASE})"
-  )
-  set(CPACK_DEBIAN_PACKAGE_CONFLICTS "fcitx5-vinput")
-  set(CPACK_RPM_PACKAGE_NAME "fcitx5-vinput-lite")
-  set(CPACK_RPM_PACKAGE_PROVIDES "fcitx5-vinput = ${PROJECT_VERSION}-${VINPUT_PACKAGE_RELEASE}")
-  set(CPACK_RPM_PACKAGE_CONFLICTS "fcitx5-vinput")
-else ()
-  set(CPACK_PACKAGE_NAME "fcitx5-vinput")
-  set(CPACK_DEBIAN_PACKAGE_NAME "fcitx5-vinput")
-  set(CPACK_DEBIAN_PACKAGE_CONFLICTS "fcitx5-vinput-lite")
-  set(CPACK_RPM_PACKAGE_NAME "fcitx5-vinput")
-  set(CPACK_RPM_PACKAGE_CONFLICTS "fcitx5-vinput-lite")
-endif ()
-
-set(CPACK_PACKAGE_VENDOR "fcitx5-vinput")
+set(CPACK_PACKAGE_NAME "vinput")
+set(CPACK_PACKAGE_VENDOR "vinput-universe")
 set(CPACK_PACKAGE_CONTACT "${VINPUT_PACKAGE_CONTACT}")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${VINPUT_PACKAGE_DESCRIPTION_SUMMARY}")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "fcitx5-vinput")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "vinput")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 if (VINPUT_PACKAGE_HOMEPAGE_URL)
   set(CPACK_PACKAGE_HOMEPAGE_URL "${VINPUT_PACKAGE_HOMEPAGE_URL}")
 endif ()
 
+set(CPACK_COMPONENTS_ALL)
+if (VINPUT_BUILD_CORE)
+  list(APPEND CPACK_COMPONENTS_ALL core)
+endif ()
+if (VINPUT_BUILD_FCITX5_ADDON)
+  list(APPEND CPACK_COMPONENTS_ALL fcitx5)
+endif ()
+if (VINPUT_BUILD_FCITX4_ADDON)
+  list(APPEND CPACK_COMPONENTS_ALL fcitx4)
+endif ()
+if (VINPUT_BUILD_IBUS_FRONTEND)
+  list(APPEND CPACK_COMPONENTS_ALL ibus)
+endif ()
+
+# Debian component packaging
+set(CPACK_DEB_COMPONENT_INSTALL ON)
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${VINPUT_PACKAGE_CONTACT}")
 set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-if (VINPUT_BUILD_FCITX5_ADDON)
-  list(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS "fcitx5 (>= 5.0.5)")
-endif ()
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "pulseaudio | pipewire-pulse, libopus0")
 set(CPACK_DEBIAN_PACKAGE_VERSION "${VINPUT_DEBIAN_UPSTREAM_VERSION}")
 set(CPACK_DEBIAN_PACKAGE_RELEASE "${VINPUT_PACKAGE_RELEASE}")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 
-if (VINPUT_BUILD_FCITX5_ADDON)
-  list(APPEND CPACK_RPM_PACKAGE_REQUIRES "fcitx5 >= 5.0.5")
+# RPM component packaging
+set(CPACK_RPM_COMPONENT_INSTALL ON)
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+
+if (NOT VINPUT_ENABLE_LOCAL_ASR)
+  set(CPACK_DEBIAN_CORE_PACKAGE_NAME "vinput-lite")
+  set(CPACK_DEBIAN_CORE_PACKAGE_PROVIDES "vinput (= ${VINPUT_DEBIAN_EXACT_VERSION})")
+  set(CPACK_DEBIAN_CORE_PACKAGE_CONFLICTS "vinput")
+  set(CPACK_DEBIAN_CORE_DESCRIPTION
+      "Voice input daemon, CLI, and GUI for Linux desktops (without local ASR)"
+  )
+
+  set(CPACK_RPM_CORE_PACKAGE_NAME "vinput-lite")
+  set(CPACK_RPM_CORE_PACKAGE_PROVIDES "vinput = ${VINPUT_RPM_EXACT_VERSION}")
+  set(CPACK_RPM_CORE_PACKAGE_CONFLICTS "vinput")
+else ()
+  set(CPACK_DEBIAN_CORE_PACKAGE_NAME "vinput")
+  set(CPACK_DEBIAN_CORE_PACKAGE_CONFLICTS "vinput-lite")
+  set(CPACK_DEBIAN_CORE_DESCRIPTION
+      "Offline and cloud voice input daemon, CLI, and GUI for Linux desktops"
+  )
+
+  set(CPACK_RPM_CORE_PACKAGE_NAME "vinput")
+  set(CPACK_RPM_CORE_PACKAGE_CONFLICTS "vinput-lite")
 endif ()
+set(CPACK_DEBIAN_CORE_PACKAGE_RECOMMENDS "pulseaudio | pipewire-pulse, libopus0")
+
+set(CPACK_DEBIAN_FCITX5_PACKAGE_NAME "fcitx5-vinput")
+set(CPACK_DEBIAN_FCITX5_PACKAGE_DEPENDS "vinput (= ${VINPUT_DEBIAN_EXACT_VERSION}), fcitx5 (>= 5.0.5)")
+set(CPACK_DEBIAN_FCITX5_DESCRIPTION "Fcitx5 input method frontend for Vinput")
+set(CPACK_RPM_FCITX5_PACKAGE_NAME "fcitx5-vinput")
+set(CPACK_RPM_FCITX5_PACKAGE_REQUIRES "vinput = ${VINPUT_RPM_EXACT_VERSION}, fcitx5 >= 5.0.5")
+
+set(CPACK_DEBIAN_FCITX4_PACKAGE_NAME "fcitx4-vinput")
+set(CPACK_DEBIAN_FCITX4_PACKAGE_DEPENDS "vinput (= ${VINPUT_DEBIAN_EXACT_VERSION}), fcitx")
+set(CPACK_DEBIAN_FCITX4_DESCRIPTION "Fcitx4 input method frontend for Vinput")
+set(CPACK_RPM_FCITX4_PACKAGE_NAME "fcitx4-vinput")
+set(CPACK_RPM_FCITX4_PACKAGE_REQUIRES "vinput = ${VINPUT_RPM_EXACT_VERSION}, fcitx")
+
+set(CPACK_DEBIAN_IBUS_PACKAGE_NAME "ibus-vinput")
+set(CPACK_DEBIAN_IBUS_PACKAGE_DEPENDS "vinput (= ${VINPUT_DEBIAN_EXACT_VERSION}), ibus")
+set(CPACK_DEBIAN_IBUS_DESCRIPTION "IBus input method frontend for Vinput")
+set(CPACK_RPM_IBUS_PACKAGE_NAME "ibus-vinput")
+set(CPACK_RPM_IBUS_PACKAGE_REQUIRES "vinput = ${VINPUT_RPM_EXACT_VERSION}, ibus")
 
 include(CPack)
