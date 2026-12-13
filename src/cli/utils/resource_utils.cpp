@@ -60,6 +60,37 @@ glz::json_t::array_t BuildEnvsJsonArray(const std::vector<vinput::script::EnvSpe
   return result;
 }
 
+void ApplyI18nDisplayField(ResourceDisplayMap* display_map, std::string_view id,
+                           std::string ResourceDisplayInfo::* field, const std::string& value) {
+  if (id.empty() || value.empty()) {
+    return;
+  }
+  const std::string key(id);
+  auto& info = (*display_map)[key];
+  if (info.id.empty()) {
+    info.id = key;
+  }
+  if ((info.*field).empty()) {
+    info.*field = value;
+  }
+}
+
+void MergeI18nDisplayEntries(ResourceDisplayMap* display_map,
+                             const vinput::registry::I18nMap& i18n_map) {
+  constexpr std::string_view kTitleSuffix = ".title";
+  constexpr std::string_view kDescSuffix = ".description";
+  for (const auto& [key, value] : i18n_map) {
+    const std::string_view key_view(key);
+    if (key_view.ends_with(kTitleSuffix)) {
+      ApplyI18nDisplayField(display_map, key_view.substr(0, key_view.size() - kTitleSuffix.size()),
+                            &ResourceDisplayInfo::title, value);
+    } else if (key_view.ends_with(kDescSuffix)) {
+      ApplyI18nDisplayField(display_map, key_view.substr(0, key_view.size() - kDescSuffix.size()),
+                            &ResourceDisplayInfo::description, value);
+    }
+  }
+}
+
 } // namespace
 
 std::string HumanizeResourceId(const std::string& id, const std::string& short_id) {
@@ -100,6 +131,7 @@ ResourceDisplayMap BuildModelDisplayMap(const std::vector<RemoteModelEntry>& mod
             .readme_url = "",
         });
   }
+  MergeI18nDisplayEntries(&display_map, i18n_map);
   return display_map;
 }
 
@@ -118,19 +150,19 @@ ResourceDisplayMap BuildScriptDisplayMap(const std::vector<vinput::script::Regis
             .readme_url = entry.readme_url,
         });
   }
+  MergeI18nDisplayEntries(&display_map, i18n_map);
   return display_map;
 }
 
 ResourceDisplayMap FetchModelDisplayMap(const CoreConfig& config) {
   const CoreConfigView view(config);
-  const auto urls = view.ModelRegistryUrls();
-  if (urls.empty()) {
-    return {};
-  }
-  std::string error;
-  const auto models = ModelRepository::FetchRegistry(config, urls, &error);
-  if (!error.empty()) {
-    return {};
+  std::vector<RemoteModelEntry> models;
+  if (const auto urls = view.ModelRegistryUrls(); !urls.empty()) {
+    std::string error;
+    models = ModelRepository::FetchRegistry(config, urls, &error);
+    if (!error.empty()) {
+      models.clear();
+    }
   }
   return BuildModelDisplayMap(models, FetchRegistryI18nMap(config));
 }
@@ -170,14 +202,13 @@ const char* KindLabel(vinput::script::Kind kind) {
 
 ResourceDisplayMap FetchScriptDisplayMap(const CoreConfig& config, vinput::script::Kind kind) {
   const CoreConfigView view(config);
-  const auto urls = RegistryUrlsForKind(view, kind);
-  if (urls.empty()) {
-    return {};
-  }
-  std::string error;
-  const auto entries = vinput::script::FetchRegistry(config, kind, urls, &error);
-  if (!error.empty()) {
-    return {};
+  std::vector<vinput::script::RegistryEntry> entries;
+  if (const auto urls = RegistryUrlsForKind(view, kind); !urls.empty()) {
+    std::string error;
+    entries = vinput::script::FetchRegistry(config, kind, urls, &error);
+    if (!error.empty()) {
+      entries.clear();
+    }
   }
   return BuildScriptDisplayMap(entries, FetchRegistryI18nMap(config));
 }
