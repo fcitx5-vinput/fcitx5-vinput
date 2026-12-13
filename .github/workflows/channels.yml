@@ -271,20 +271,24 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.AUR_AUTO_PAT }}
         run: |
-          gh workflow run build-and-publish.yml \
-            --repo xifan2333/aur-auto \
-            --field package=fcitx5-vinput-bin \
-            --field force=true
+          for pkg in fcitx5-vinput-bin ibus-vinput-bin; do
+            gh workflow run build-and-publish.yml \
+              --repo xifan2333/aur-auto \
+              --field package="${pkg}" \
+              --field force=true
+          done
 
       - name: Trigger AUR Lite publish
         if: ${{ inputs.variant == 'all' || inputs.variant == 'lite' }}
         env:
           GH_TOKEN: ${{ secrets.AUR_AUTO_PAT }}
         run: |
-          gh workflow run build-and-publish.yml \
-            --repo xifan2333/aur-auto \
-            --field package=fcitx5-vinput-lite-bin \
-            --field force=true
+          for pkg in fcitx5-vinput-lite-bin ibus-vinput-lite-bin; do
+            gh workflow run build-and-publish.yml \
+              --repo xifan2333/aur-auto \
+              --field package="${pkg}" \
+              --field force=true
+          done
 
   flatpak:
     if: ${{ inputs.platform == 'all' || inputs.platform == 'flatpak' }}
