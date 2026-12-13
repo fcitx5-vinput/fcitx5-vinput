@@ -1,4 +1,4 @@
-Source: vinput-lite
+Source: fcitx5-vinput-lite
 Section: utils
 Priority: optional
 Maintainer: xifan233 <xifan2333@gmail.com>
@@ -13,20 +13,37 @@ Build-Depends: debhelper-compat (= 13),
                libarchive-dev,
                libpulse-dev,
                libsystemd-dev,
+               libfcitx5core-dev,
+               libfcitx5config-dev,
+               libfcitx5utils-dev,
+               fcitx5-modules-dev,
+               libibus-1.0-dev,
                qt6-base-dev,
                qt6-tools-dev,
                qt6-tools-dev-tools
 Standards-Version: 4.6.2
 Homepage: https://github.com/vinput-universe/vinput
 
-Package: vinput-lite
+Package: fcitx5-vinput-lite
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Provides: vinput (= ${binary:Version})
-Conflicts: vinput
+Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5 (>= 5.0.5)
+Provides: fcitx5-vinput (= ${binary:Version})
+Conflicts: fcitx5-vinput, fcitx4-vinput, fcitx4-vinput-lite, ibus-vinput, ibus-vinput-lite
+Replaces: fcitx5-vinput, fcitx4-vinput, fcitx4-vinput-lite, ibus-vinput, ibus-vinput-lite
 Recommends: pulseaudio | pipewire-pulse, libopus0
-Description: Voice input daemon, CLI, and GUI (Lite build)
- Lightweight cloud voice input daemon, CLI, and Qt configuration GUI
- with cloud ASR providers and LLM post-processing, built without local
- ASR runtimes. Pair with any frontend package (fcitx5-vinput,
- fcitx4-vinput, or ibus-vinput).
+Description: Cloud voice input for Fcitx5 (Lite build)
+ Self-contained cloud voice input package for Fcitx5 (daemon, CLI, GUI, and
+ Fcitx5 addon) with cloud ASR providers and LLM post-processing, built without
+ local ASR runtimes.
+
+Package: ibus-vinput-lite
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, ibus
+Provides: ibus-vinput (= ${binary:Version})
+Conflicts: fcitx5-vinput, fcitx5-vinput-lite, fcitx4-vinput, fcitx4-vinput-lite, ibus-vinput
+Replaces: fcitx5-vinput, fcitx5-vinput-lite, fcitx4-vinput, fcitx4-vinput-lite, ibus-vinput
+Recommends: pulseaudio | pipewire-pulse, libopus0
+Description: Cloud voice input for IBus (Lite build)
+ Self-contained cloud voice input package for IBus (daemon, CLI, GUI, and
+ IBus engine) with cloud ASR providers and LLM post-processing, built without
+ local ASR runtimes.

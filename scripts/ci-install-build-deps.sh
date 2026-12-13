@@ -278,7 +278,6 @@ debian12)
     libfcitx5config-dev \
     libfcitx5utils-dev \
     fcitx5-modules-dev \
-    fcitx-libs-dev \
     libibus-1.0-dev
   update-alternatives --install /usr/bin/clang clang /usr/bin/clang-16 100 \
     --slave /usr/bin/clang++ clang++ /usr/bin/clang++-16
@@ -358,7 +357,6 @@ fedora43)
     pulseaudio-libs-devel \
     systemd-devel \
     fcitx5-devel \
-    fcitx-devel \
     ibus-devel
   install_qt_dnf
   ;;
@@ -390,7 +388,6 @@ opensuse-leap)
     systemd-devel \
     zstd \
     fcitx5-devel \
-    fcitx-devel \
     ibus-devel
   install_qt_zypper
   ;;

@@ -1,23 +1,12 @@
-pkgname=vinput-lite
+pkgbase=fcitx5-vinput-lite
+pkgname=('fcitx5-vinput-lite' 'ibus-vinput-lite')
 pkgver=@VINPUT_PKGVER@
 pkgrel=@VINPUT_PKGREL@
-pkgdesc='Voice input daemon, CLI, and GUI for Linux desktops, built without local ASR'
 arch=('x86_64')
 url='@VINPUT_PKGURL@'
 license=('GPL-3.0-only')
 options=(!debug !lto)
-depends=('curl' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
-optdepends=(
-    'fcitx5-vinput: Fcitx5 input method frontend'
-    'ibus-vinput: IBus input method frontend'
-    'fcitx4-vinput: Fcitx4 input method frontend (AUR)'
-    'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
-    'pulseaudio: standalone PulseAudio sound server'
-    'opus: audio compression for cloud ASR providers'
-)
-makedepends=('clang' 'cmake' 'mold' 'ninja' 'pkgconf' 'qt6-tools' 'systemd')
-provides=("vinput=${pkgver}-${pkgrel}")
-conflicts=('vinput')
+makedepends=('clang' 'cmake' 'curl' 'fcitx5' 'ibus' 'libarchive' 'libpulse' 'mold' 'ninja' 'pkgconf' 'qt6-base' 'qt6-tools' 'systemd')
 source=('@VINPUT_SOURCE_ARCHIVE@')
 sha256sums=('@VINPUT_SOURCE_SHA256@')
 
@@ -31,9 +20,9 @@ build() {
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DVINPUT_BUILD_CORE=ON \
         -DVINPUT_ENABLE_LOCAL_ASR=OFF \
-        -DVINPUT_BUILD_FCITX5_ADDON=OFF \
+        -DVINPUT_BUILD_FCITX5_ADDON=ON \
         -DVINPUT_BUILD_FCITX4_ADDON=OFF \
-        -DVINPUT_BUILD_IBUS_FRONTEND=OFF \
+        -DVINPUT_BUILD_IBUS_FRONTEND=ON \
         -DBUILD_TESTING=OFF \
         -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold \
         -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold \
@@ -44,6 +33,32 @@ build() {
     cmake --build "${srcdir}/build"
 }
 
-package() {
+package_fcitx5-vinput-lite() {
+    pkgdesc='Cloud voice input for Fcitx5, built without local ASR'
+    depends=('curl' 'fcitx5' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
+    provides=('fcitx5-vinput')
+    conflicts=('fcitx5-vinput' 'ibus-vinput' 'ibus-vinput-lite' 'fcitx4-vinput' 'fcitx4-vinput-lite')
+    optdepends=(
+        'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
+        'pulseaudio: standalone PulseAudio sound server'
+        'opus: audio compression for cloud ASR providers'
+    )
+
     DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component core
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component fcitx5
+}
+
+package_ibus-vinput-lite() {
+    pkgdesc='Cloud voice input for IBus, built without local ASR'
+    depends=('curl' 'ibus' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
+    provides=('ibus-vinput')
+    conflicts=('fcitx5-vinput' 'fcitx5-vinput-lite' 'ibus-vinput' 'fcitx4-vinput' 'fcitx4-vinput-lite')
+    optdepends=(
+        'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
+        'pulseaudio: standalone PulseAudio sound server'
+        'opus: audio compression for cloud ASR providers'
+    )
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component core
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component ibus
 }

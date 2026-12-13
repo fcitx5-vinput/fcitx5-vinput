@@ -1,5 +1,5 @@
-pkgbase=vinput
-pkgname=('vinput' 'fcitx5-vinput' 'ibus-vinput')
+pkgbase=fcitx5-vinput
+pkgname=('fcitx5-vinput' 'ibus-vinput')
 pkgver=@VINPUT_PKGVER@
 pkgrel=@VINPUT_PKGREL@
 arch=('x86_64')
@@ -40,32 +40,30 @@ build() {
     cmake --build "${srcdir}/build"
 }
 
-package_vinput() {
-    pkgdesc='Offline and cloud voice input daemon, CLI, and GUI for Linux desktops'
-    depends=('curl' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
-    conflicts=('vinput-lite')
+package_fcitx5-vinput() {
+    pkgdesc='Offline and cloud voice input for Fcitx5 with optional OpenAI-compatible postprocess'
+    depends=('curl' 'fcitx5' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
+    conflicts=('fcitx5-vinput-lite' 'ibus-vinput' 'ibus-vinput-lite' 'fcitx4-vinput' 'fcitx4-vinput-lite')
     optdepends=(
-        'fcitx5-vinput: Fcitx5 input method frontend'
-        'ibus-vinput: IBus input method frontend'
-        'fcitx4-vinput: Fcitx4 input method frontend (AUR)'
         'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
         'pulseaudio: standalone PulseAudio sound server'
         'opus: audio compression for cloud ASR providers'
     )
 
     DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component core
-}
-
-package_fcitx5-vinput() {
-    pkgdesc='Fcitx5 input method frontend for Vinput'
-    depends=("vinput=${pkgver}-${pkgrel}" 'fcitx5' 'systemd-libs')
-
     DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component fcitx5
 }
 
 package_ibus-vinput() {
-    pkgdesc='IBus input method frontend for Vinput'
-    depends=("vinput=${pkgver}-${pkgrel}" 'ibus')
+    pkgdesc='Offline and cloud voice input for IBus with optional OpenAI-compatible postprocess'
+    depends=('curl' 'ibus' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
+    conflicts=('fcitx5-vinput' 'fcitx5-vinput-lite' 'ibus-vinput-lite' 'fcitx4-vinput' 'fcitx4-vinput-lite')
+    optdepends=(
+        'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
+        'pulseaudio: standalone PulseAudio sound server'
+        'opus: audio compression for cloud ASR providers'
+    )
 
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component core
     DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component ibus
 }
