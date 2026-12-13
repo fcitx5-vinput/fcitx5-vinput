@@ -1,6 +1,6 @@
 # Playbook: Fork Contribution & Synchronization
 
-The canonical execution workflow for contributing to `fcitx5-vinput` from an external fork or reviewing community contributions.
+The canonical execution workflow for contributing to `vinput` from an external fork or reviewing community contributions.
 
 > **Execution Contract**:
 > Copy these steps verbatim into your task checklist (Todo List). Respect community contribution boundaries.
@@ -14,12 +14,12 @@ The canonical execution workflow for contributing to `fcitx5-vinput` from an ext
      ```bash
      git remote -v
      # Expected:
-     # origin:   git@github.com:<contributor>/fcitx5-vinput.git
-     # upstream: https://github.com/fcitx5-vinput/fcitx5-vinput.git
+     # origin:   git@github.com:<contributor>/vinput.git
+     # upstream: https://github.com/vinput-universe/vinput.git
      ```
    - If `upstream` is missing:
      ```bash
-     git remote add upstream https://github.com/fcitx5-vinput/fcitx5-vinput.git
+     git remote add upstream https://github.com/vinput-universe/vinput.git
      git fetch upstream
      ```
 

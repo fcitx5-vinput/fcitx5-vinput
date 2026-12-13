@@ -1,4 +1,4 @@
-# Complete clang-tidy configuration for fcitx5-vinput (C++20)
+# Complete clang-tidy configuration for vinput (C++20)
 # Enables comprehensive static analysis, dead code detection, and redundancy checks.
 
 Checks: >

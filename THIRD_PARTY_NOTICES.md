@@ -1,4 +1,4 @@
-# Third-Party Notices for fcitx5-vinput
+# Third-Party Notices for Vinput
 
 Generated: 2026-03-06
 

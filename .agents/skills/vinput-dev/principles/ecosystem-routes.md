@@ -4,12 +4,12 @@
 
 ## 1. Architectural Boundary: Core vs Registry
 
-- **Core (`fcitx5-vinput`)**: 100% pure white-box foundation. Contains `daemon`, `cli`, `gui`, `common`, and co-located input method frontends (Fcitx5 + future IBus). Zero reverse-engineered or volatile third-party scraping logic allowed in core.
+- **Core (`vinput`)**: 100% pure white-box foundation. Contains `daemon`, `cli`, `gui`, `common`, and co-located input method frontends (`fcitx5`, `fcitx4`, `ibus`). Zero reverse-engineered or volatile third-party scraping logic allowed in core.
 - **Registry (`vinput-registry`)**: Downstream stateless implementation of the Three-Stream protocol (`stdin`, `stdout`, `stderr`). Core dictates the protocol; Registry implements adapters. Core never depends on Registry internals.
 
 ---
 
-## 2. Working with `vinput-registry` ([fcitx5-vinput/vinput-registry](https://github.com/fcitx5-vinput/vinput-registry), `~/Code/vinput-registry`)
+## 2. Working with `vinput-registry` ([vinput-universe/vinput-registry](https://github.com/vinput-universe/vinput-registry), `~/Code/vinput-registry`)
 
 When adding or updating ASR providers, LLM scenes, or local model catalogs, work in `~/Code/vinput-registry`.
 
@@ -39,7 +39,7 @@ When adding or updating ASR providers, LLM scenes, or local model catalogs, work
 Arch Linux binary package (`fcitx5-vinput-bin`) publication is automated in `~/Code/aur-auto`.
 
 ### Package Structure (`pkgs/fcitx5-vinput-bin/`)
-- `upstream.sh`: Fetches the latest release version and asset download URLs from `fcitx5-vinput/fcitx5-vinput` on GitHub.
+- `upstream.sh`: Fetches the latest release version and asset download URLs from `vinput-universe/vinput` on GitHub.
 - `PKGBUILD`: Template for extracting pre-built binaries, installing systemd user units, icons, desktop files, and licenses.
 - `fcitx5-vinput-bin.install`: Post-install hooks (reminding users to reload systemd user daemon).
 

@@ -1,6 +1,6 @@
 # Coding Standards
 
-Authoritative engineering rules for code review in `fcitx5-vinput`.
+Authoritative engineering rules for code review in `vinput`.
 
 > **Implementation vs. Review Notice**:
 > - **Implementation Agents**: Keep context focused on minimal working diffs under `principles/laziness-protocol.md`. Do not pre-load this entire file during active coding.

@@ -1,4 +1,4 @@
-# fcitx5-vinput Agent Guide
+# Vinput Agent Guide
 
 Routing index. Execution detail lives behind the pointers below.
 

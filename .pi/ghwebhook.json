@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/xifan2333/pi-ghwebhook/main/schemas/ghwebhook.schema.json",
-  "name": "fcitx5-vinput CI & Review Automation",
+  "name": "vinput CI & Review Automation",
   "on": {
     "workflow_run": {
       "types": ["completed"],

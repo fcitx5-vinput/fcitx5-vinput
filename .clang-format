@@ -1,4 +1,4 @@
-# clang-format configuration for fcitx5-vinput
+# clang-format configuration for vinput
 BasedOnStyle: LLVM
 Language: Cpp
 Standard: Latest

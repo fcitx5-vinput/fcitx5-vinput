@@ -31,13 +31,13 @@
       "locked": {
         "lastModified": 1795533853,
         "narHash": "sha256-fT5AedBBP3qo8UxZvEpWZWLGOz7BLDhfN4k6fnQpYj8=",
-        "owner": "fcitx5-vinput",
+        "owner": "vinput-universe",
         "repo": "sherpa-onnx-flake",
         "rev": "65b31cdeff5310909f9f25125dbad8afd5bb318b",
         "type": "github"
       },
       "original": {
-        "owner": "fcitx5-vinput",
+        "owner": "vinput-universe",
         "repo": "sherpa-onnx-flake",
         "type": "github"
       }

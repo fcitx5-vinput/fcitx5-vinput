@@ -4,13 +4,13 @@
 
 **Voice input for Fcitx5 — local and cloud ASR, LLM rewriting, cross-distro packages**
 
-[![License](https://img.shields.io/github/license/fcitx5-vinput/fcitx5-vinput)](LICENSE)
-[![CI](https://github.com/fcitx5-vinput/fcitx5-vinput/actions/workflows/release.yml/badge.svg)](https://github.com/fcitx5-vinput/fcitx5-vinput/actions/workflows/release.yml)
-[![Release](https://img.shields.io/github/v/release/fcitx5-vinput/fcitx5-vinput)](https://github.com/fcitx5-vinput/fcitx5-vinput/releases)
+[![License](https://img.shields.io/github/license/vinput-universe/vinput)](LICENSE)
+[![CI](https://github.com/vinput-universe/vinput/actions/workflows/release.yml/badge.svg)](https://github.com/vinput-universe/vinput/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/v/release/vinput-universe/vinput)](https://github.com/vinput-universe/vinput/releases)
 [![AUR](https://img.shields.io/aur/version/fcitx5-vinput-bin)](https://aur.archlinux.org/packages/fcitx5-vinput-bin)
-[![Downloads](https://img.shields.io/github/downloads/fcitx5-vinput/fcitx5-vinput/total)](https://github.com/fcitx5-vinput/fcitx5-vinput/releases)
+[![Downloads](https://img.shields.io/github/downloads/vinput-universe/vinput/total)](https://github.com/vinput-universe/vinput/releases)
 
-[English](README.md) | [中文](README_zh.md) | [Documentation](https://fcitx5-vinput.github.io/)
+[English](README.md) | [中文](README_zh.md) | [Documentation](https://vinput-universe.github.io/)
 
 https://github.com/user-attachments/assets/5a548a68-153c-4842-bab6-926f30bb720e
 
@@ -88,7 +88,7 @@ sudo apt-get install -f
 Supports `x86_64-linux` and `aarch64-linux`. Both full and lite packages are cached on Cachix.
 
 ```nix
-inputs.fcitx5-vinput.url = "github:fcitx5-vinput/fcitx5-vinput";
+inputs.fcitx5-vinput.url = "github:vinput-universe/vinput";
 
 # Full version (default):
 #   inputs.fcitx5-vinput.packages.${system}.default
@@ -105,7 +105,7 @@ nixConfig = {
 };
 ```
 
-Full Home Manager example in the [install docs](https://fcitx5-vinput.github.io/install/).
+Full Home Manager example in the [install docs](https://vinput-universe.github.io/install/).
 
 ### Flatpak
 
@@ -130,7 +130,7 @@ flatpak kill org.fcitx.Fcitx5
 
 ### GitHub Releases
 
-Download the package for your system from [GitHub Releases](https://github.com/fcitx5-vinput/fcitx5-vinput/releases/latest) (both full and lite variants are provided):
+Download the package for your system from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) (both full and lite variants are provided):
 
 | Package | Applicable Systems | Notes |
 |---------|--------------------|-------|
@@ -184,7 +184,7 @@ All keys can be customized in Fcitx5 configuration.
 
 ## Documentation
 
-For ASR configuration, scenes & LLM setup, CLI reference, and registry contribution guide, see the [documentation site](https://fcitx5-vinput.github.io/).
+For ASR configuration, scenes & LLM setup, CLI reference, and registry contribution guide, see the [documentation site](https://vinput-universe.github.io/).
 
 ## License
 
@@ -192,8 +192,8 @@ For ASR configuration, scenes & LLM setup, CLI reference, and registry contribut
 
 ## Contributors
 
-<a href="https://github.com/fcitx5-vinput/fcitx5-vinput/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=fcitx5-vinput/fcitx5-vinput" />
+<a href="https://github.com/vinput-universe/vinput/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=vinput-universe/vinput" />
 </a>
 
 ## Sponsor

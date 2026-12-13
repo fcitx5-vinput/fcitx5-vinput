@@ -1,6 +1,6 @@
 # Domain Glossary
 
-Shared vocabulary for `fcitx5-vinput`. Skills and agents must use these terms as defined here; when a
+Shared vocabulary for `vinput`. Skills and agents must use these terms as defined here; when a
 concept is missing, that is a signal to add it here rather than to invent a synonym.
 
 ---
