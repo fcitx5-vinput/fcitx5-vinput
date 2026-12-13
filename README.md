@@ -28,15 +28,13 @@ https://github.com/user-attachments/assets/5a548a68-153c-4842-bab6-926f30bb720e
 
 ## Package Structure
 
-Vinput 3.0 splits the core runtime and input-method frontends into independent packages. Pick **one core package** plus **whichever frontend package(s)** match your desktop:
+Vinput 3.0 publishes **self-contained single packages** per input method framework (each bundles `vinput-daemon`, `vinput` CLI, `vinput-gui`, and its IM frontend). Just install the **one** package matching your desktop input method:
 
-| Package | Contents |
-|---------|----------|
-| `vinput` | Core (`vinput-daemon`, `vinput` CLI, `vinput-gui`) with local `sherpa-onnx` ASR |
-| `vinput-lite` | Core (`vinput-daemon`, `vinput` CLI, `vinput-gui`) without local ONNX runtime (cloud ASR + LLM) |
-| `fcitx5-vinput` | Fcitx5 addon (`fcitx5-vinput.so`) |
-| `fcitx4-vinput` | Fcitx4 global module addon (`fcitx-vinput.so`) |
-| `ibus-vinput` | Lightweight IBus engine (`ibus-engine-vinput`) |
+| Package | Input Method | Variants |
+|---------|--------------|----------|
+| `fcitx5-vinput` / `fcitx5-vinput-lite` | Fcitx5 | Full (local `sherpa-onnx` ASR) / Lite (cloud ASR + LLM only) |
+| `ibus-vinput` / `ibus-vinput-lite` | IBus | Full / Lite |
+| `fcitx4-vinput` / `fcitx4-vinput-lite` | Fcitx4 | Full / Lite (Debian 11 / Kylin V10 / UOS V20 & Arch AUR template) |
 
 ## Installation
 
@@ -45,19 +43,23 @@ Vinput 3.0 splits the core runtime and input-method frontends into independent p
 ```bash
 sudo dnf copr enable xifan/fcitx5-vinput-bin
 
-# Install core (vinput or vinput-lite) + your chosen frontend(s):
-sudo dnf install vinput fcitx5-vinput
-# Or for IBus / Fcitx4 / Lite:
-sudo dnf install vinput-lite ibus-vinput
-sudo dnf install vinput fcitx4-vinput
+# Fcitx5 (Full or Lite):
+sudo dnf install fcitx5-vinput
+sudo dnf install fcitx5-vinput-lite
+
+# IBus (Full or Lite):
+sudo dnf install ibus-vinput
+sudo dnf install ibus-vinput-lite
 ```
 
 ### openSUSE Leap
 
-Download `vinput` (or `vinput-lite`) plus your frontend RPM (`fcitx5-vinput`, `fcitx4-vinput`, or `ibus-vinput`) from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
+Download `fcitx5-vinput` or `ibus-vinput` (or their `-lite` variants) from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
 
 ```bash
-sudo zypper install ./vinput-*.rpm ./fcitx5-vinput-*.rpm
+sudo zypper install ./fcitx5-vinput-*.rpm
+# Or for IBus:
+sudo zypper install ./ibus-vinput-*.rpm
 ```
 
 ### Ubuntu 24.04 (PPA)
@@ -66,49 +68,54 @@ sudo zypper install ./vinput-*.rpm ./fcitx5-vinput-*.rpm
 sudo add-apt-repository ppa:xifan233/ppa
 sudo apt update
 
-# Install core (vinput or vinput-lite) + your chosen frontend(s):
-sudo apt install vinput fcitx5-vinput
-# Or for IBus / Fcitx4 / Lite:
-sudo apt install vinput-lite ibus-vinput
-sudo apt install vinput fcitx4-vinput
+# Fcitx5 (Full or Lite):
+sudo apt install fcitx5-vinput
+sudo apt install fcitx5-vinput-lite
+
+# IBus (Full or Lite):
+sudo apt install ibus-vinput
+sudo apt install ibus-vinput-lite
 ```
 
 ### Ubuntu / Debian (manual)
 
-Download the core `.deb` (`vinput` or `vinput-lite`) and your frontend `.deb` (`fcitx5-vinput`, `fcitx4-vinput`, or `ibus-vinput`) from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
+Download a single `.deb` from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
 
 ```bash
-sudo apt install ./vinput_*.deb ./fcitx5-vinput_*.deb
-# Or with IBus / Fcitx4 / Lite:
-sudo apt install ./vinput-lite_*.deb ./ibus-vinput_*.deb
-sudo apt install ./vinput_*.deb ./fcitx4-vinput_*.deb
+# Ubuntu 24.04 / Debian 12 / Debian 11 (Fcitx5 or IBus):
+sudo apt install ./fcitx5-vinput_*.deb
+sudo apt install ./ibus-vinput_*.deb
+
+# Debian 11 / Kylin V10 / UOS V20 (Fcitx4):
+sudo apt install ./fcitx4-vinput_*.deb
 ```
 
 ### Arch Linux
 
-Download split `.pkg.tar.zst` packages from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) (or build from `packaging/arch/`):
+Download a single `.pkg.tar.zst` from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) (or install via [archlinuxcn](https://www.archlinuxcn.org/archlinux-cn-repo-and-mirror/) / AUR):
 
 ```bash
-sudo pacman -U vinput-*.pkg.tar.zst fcitx5-vinput-*.pkg.tar.zst
-# Or with IBus / Lite:
-sudo pacman -U vinput-lite-*.pkg.tar.zst ibus-vinput-*.pkg.tar.zst
+sudo pacman -U fcitx5-vinput-*.pkg.tar.zst
+# Or for IBus / Lite:
+sudo pacman -U ibus-vinput-*.pkg.tar.zst
+sudo pacman -U fcitx5-vinput-lite-*.pkg.tar.zst
 ```
 
-For Fcitx4 on Arch Linux (requires `fcitx` from AUR), build the standalone frontend using `packaging/arch/PKGBUILD.fcitx4.in`.
+For Fcitx4 on Arch Linux (requires `fcitx` from AUR), build `fcitx4-vinput` using `packaging/arch/PKGBUILD.fcitx4.in`.
 
 ### Nix (flake)
 
-Supports `x86_64-linux` and `aarch64-linux`. There is no opinionated `default` package — explicitly pick core (`vinput` or `vinput-lite`) plus your frontend (`fcitx5-vinput` or `ibus-vinput`):
+Supports `x86_64-linux` and `aarch64-linux`. There is no opinionated `default` package — pick the single package matching your input method:
 
 ```nix
 inputs.vinput.url = "github:vinput-universe/vinput";
 
-# Core packages:
-#   inputs.vinput.packages.${system}.vinput
-#   inputs.vinput.packages.${system}.vinput-lite
-# Frontend packages:
+# Fcitx5:
 #   inputs.vinput.packages.${system}.fcitx5-vinput
+#   inputs.vinput.packages.${system}.fcitx5-vinput-lite
+# IBus:
 #   inputs.vinput.packages.${system}.ibus-vinput
+#   inputs.vinput.packages.${system}.ibus-vinput-lite
 ```
 
 Binary cache via [Cachix](https://fcitx5-vinput.cachix.org):
@@ -149,11 +156,11 @@ Download packages from [GitHub Releases](https://github.com/vinput-universe/vinp
 
 | Package | Applicable Systems | Notes |
 |---------|--------------------|-------|
-| `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+, Linux Mint 22+ | glibc 2.39+, Qt 6; split `vinput`/`vinput-lite` + `fcitx5-vinput` + `fcitx4-vinput` + `ibus-vinput` |
-| `*debian12_{amd64,arm64}.deb` | Debian 12+ and Debian 12-based distros | glibc 2.36+, Qt 6; split core + 3 frontends |
-| `*debian11_{amd64,arm64}.deb` | Debian 11, Kylin V10 SP1, UOS V20, legacy Debian-based distros | glibc 2.31+, Qt 5 (`>= 5.12`); split core + 3 frontends |
-| `*.rpm` | Fedora 43+, openSUSE Leap 15.6+ | Qt 6; split core + 3 frontends |
-| `*.pkg.tar.zst` | Arch Linux and Arch-based distros | Qt 6; split `vinput`/`vinput-lite` + `fcitx5-vinput` + `ibus-vinput` |
+| `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+, Linux Mint 22+ | glibc 2.39+, Qt 6; `fcitx5-vinput` & `ibus-vinput` (+ `-lite`) |
+| `*debian12_{amd64,arm64}.deb` | Debian 12+ and Debian 12-based distros | glibc 2.36+, Qt 6; `fcitx5-vinput` & `ibus-vinput` (+ `-lite`) |
+| `*debian11_{amd64,arm64}.deb` | Debian 11, Kylin V10/V11, UOS V20/V25, legacy Debian-based distros | glibc 2.31+, Qt 5 (`>= 5.12`); `fcitx5-vinput`, `fcitx4-vinput`, & `ibus-vinput` (+ `-lite`) |
+| `*.rpm` | Fedora 43+, openSUSE Leap 15.6+ | Qt 6; `fcitx5-vinput` & `ibus-vinput` (+ `-lite`) |
+| `*.pkg.tar.zst` | Arch Linux and Arch-based distros | Qt 6; `fcitx5-vinput` & `ibus-vinput` (+ `-lite`) |
 | `*.flatpak` | Systems running Flatpak `org.fcitx.Fcitx5` | Sandboxed Fcitx5 addon |
 | `vinput_*_linux_{x86_64,aarch64}_*.tar.gz` | Generic Linux (`x86_64` / `aarch64`) | Built on Ubuntu 24.04 baseline |
 

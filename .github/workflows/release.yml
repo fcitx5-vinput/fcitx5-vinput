@@ -276,6 +276,7 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
+        shell: bash
         run: |
           if [[ "${{ matrix.distro }}" == "ubuntu24.04" ]]; then
             ./scripts/ci-install-build-deps.sh ubuntu24.04 --all-frontends
@@ -318,18 +319,29 @@ jobs:
           distro="${{ matrix.distro }}"
           arch="${{ matrix.arch }}"
           cd "vinput-${version}"
+
           prefix_args=()
-          frontend_flag="OFF"
           if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
             prefix_args+=(-DCMAKE_PREFIX_PATH="${GITHUB_WORKSPACE}/runtime")
-            frontend_flag="ON"
+            suffix=""
+          else
+            suffix="-lite"
           fi
+
+          if [[ "${distro}" == "debian11" ]]; then
+            build_fcitx4="ON"
+            frontends=(fcitx5 fcitx4 ibus)
+          else
+            build_fcitx4="OFF"
+            frontends=(fcitx5 ibus)
+          fi
+
           common_cmake_args=(
             -DVINPUT_BUILD_CORE=ON
             -DVINPUT_ENABLE_LOCAL_ASR=${{ matrix.enable_local_asr }}
-            -DVINPUT_BUILD_FCITX5_ADDON="${frontend_flag}"
-            -DVINPUT_BUILD_FCITX4_ADDON="${frontend_flag}"
-            -DVINPUT_BUILD_IBUS_FRONTEND="${frontend_flag}"
+            -DVINPUT_BUILD_FCITX5_ADDON=ON
+            -DVINPUT_BUILD_FCITX4_ADDON="${build_fcitx4}"
+            -DVINPUT_BUILD_IBUS_FRONTEND=ON
             -DBUILD_TESTING=OFF
             "${prefix_args[@]}"
             -DVINPUT_PROJECT_VERSION="${version}"
@@ -350,19 +362,15 @@ jobs:
             cmake --preset ci-clang-mold "${common_cmake_args[@]}"
             cmake --build --preset ci-clang-mold
           fi
-          cpack --config build/CPackConfig.cmake -G DEB -B "${GITHUB_WORKSPACE}/dist"
 
-          if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
-            for pkg in vinput fcitx5-vinput fcitx4-vinput ibus-vinput; do
-              mv \
-                "${GITHUB_WORKSPACE}/dist/${pkg}_${version}-${release}_${arch}.deb" \
-                "${GITHUB_WORKSPACE}/dist/${pkg}_${version}-${release}_${distro}_${arch}.deb"
-            done
-          else
+          for frontend in "${frontends[@]}"; do
+            cmake -B build -DVINPUT_PACKAGE_FRONTEND="${frontend}"
+            cpack --config build/CPackConfig.cmake -G DEB -B "${GITHUB_WORKSPACE}/dist"
+            pkg="${frontend}-vinput${suffix}"
             mv \
-              "${GITHUB_WORKSPACE}/dist/vinput-lite_${version}-${release}_${arch}.deb" \
-              "${GITHUB_WORKSPACE}/dist/vinput-lite_${version}-${release}_${distro}_${arch}.deb"
-          fi
+              "${GITHUB_WORKSPACE}/dist/${pkg}_${version}-${release}_${arch}.deb" \
+              "${GITHUB_WORKSPACE}/dist/${pkg}_${version}-${release}_${distro}_${arch}.deb"
+          done
 
       - name: Verify Debian package ABI & dependencies
         shell: bash
@@ -372,11 +380,17 @@ jobs:
           distro="${{ matrix.distro }}"
           arch="${{ matrix.arch }}"
           if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
-            deb_file="${GITHUB_WORKSPACE}/dist/vinput_${version}-${release}_${distro}_${arch}.deb"
+            suffix=""
           else
-            deb_file="${GITHUB_WORKSPACE}/dist/vinput-lite_${version}-${release}_${distro}_${arch}.deb"
+            suffix="-lite"
           fi
-          abi_args=(
+          if [[ "${distro}" == "debian11" ]]; then
+            frontends=(fcitx5 fcitx4 ibus)
+          else
+            frontends=(fcitx5 ibus)
+          fi
+
+          base_abi_args=(
             --require-bin vinput-gui
             --require-bin vinput-daemon
             --require-bin vinput
@@ -386,35 +400,24 @@ jobs:
             --forbid-needed 'libpipewire-0.3.so.*'
           )
           if [[ "${distro}" == "debian11" ]]; then
-            abi_args+=(
+            base_abi_args+=(
               --max-glibc 2.31
               --max-glibcxx 3.4.28
               --forbid-needed 'libQt6*'
             )
           fi
-          python3 scripts/check-deb-abi.py "${deb_file}" "${abi_args[@]}"
 
-          if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
-            frontend_abi_args=(
-              --forbid-needed 'libssl.so.*'
-              --forbid-needed 'libcrypto.so.*'
-            )
-            if [[ "${distro}" == "debian11" ]]; then
-              frontend_abi_args+=(--max-glibc 2.31 --max-glibcxx 3.4.28)
-            fi
-            python3 scripts/check-deb-abi.py \
-              "${GITHUB_WORKSPACE}/dist/fcitx5-vinput_${version}-${release}_${distro}_${arch}.deb" \
-              --require-file 'usr/share/fcitx5/addon/vinput.conf' \
-              "${frontend_abi_args[@]}"
-            python3 scripts/check-deb-abi.py \
-              "${GITHUB_WORKSPACE}/dist/fcitx4-vinput_${version}-${release}_${distro}_${arch}.deb" \
-              --require-file 'usr/share/fcitx/addon/fcitx-vinput.conf' \
-              "${frontend_abi_args[@]}"
-            python3 scripts/check-deb-abi.py \
-              "${GITHUB_WORKSPACE}/dist/ibus-vinput_${version}-${release}_${distro}_${arch}.deb" \
-              --require-file 'usr/share/ibus/component/vinput.xml' \
-              "${frontend_abi_args[@]}"
-          fi
+          for frontend in "${frontends[@]}"; do
+            deb_file="${GITHUB_WORKSPACE}/dist/${frontend}-vinput${suffix}_${version}-${release}_${distro}_${arch}.deb"
+            case "${frontend}" in
+              fcitx5) required_file='usr/share/fcitx5/addon/vinput.conf' ;;
+              fcitx4) required_file='usr/share/fcitx/addon/fcitx-vinput.conf' ;;
+              ibus)   required_file='usr/share/ibus/component/vinput.xml' ;;
+            esac
+            python3 scripts/check-deb-abi.py "${deb_file}" \
+              --require-file "${required_file}" \
+              "${base_abi_args[@]}"
+          done
 
       - uses: actions/upload-artifact@v6
         with:
@@ -460,7 +463,7 @@ jobs:
             packaging/fedora/vinput.spec \
             > "${HOME}/rpmbuild/SPECS/vinput.spec"
 
-          # Build Full RPMs (vinput + fcitx5-vinput + fcitx4-vinput + ibus-vinput)
+          # Build Full RPMs (fcitx5-vinput + ibus-vinput)
           rpmbuild -bb "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
@@ -468,12 +471,12 @@ jobs:
           find "${HOME}/rpmbuild/RPMS" -name '*.rpm' -exec cp {} dist/full/ \;
           rm -rf "${HOME}/rpmbuild/RPMS"/*
 
-          # Build Lite RPM (vinput-lite core only)
+          # Build Lite RPMs (fcitx5-vinput-lite + ibus-vinput-lite)
           rpmbuild -bb --without local_asr "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
           mkdir -p dist/lite
-          find "${HOME}/rpmbuild/RPMS" -name 'vinput-lite-[0-9]*.rpm' -exec cp {} dist/lite/ \;
+          find "${HOME}/rpmbuild/RPMS" -name '*.rpm' -exec cp {} dist/lite/ \;
 
       - uses: actions/upload-artifact@v6
         with:
@@ -528,7 +531,7 @@ jobs:
             packaging/opensuse/vinput.spec \
             > "${HOME}/rpmbuild/SPECS/vinput.spec"
 
-          # Build Full RPMs (vinput + fcitx5-vinput + fcitx4-vinput + ibus-vinput)
+          # Build Full RPMs (fcitx5-vinput + ibus-vinput)
           rpmbuild -bb "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
@@ -536,12 +539,12 @@ jobs:
           find "${HOME}/rpmbuild/RPMS" -name '*.rpm' -exec cp {} dist/full/ \;
           rm -rf "${HOME}/rpmbuild/RPMS"/*
 
-          # Build Lite RPM (vinput-lite core only)
+          # Build Lite RPMs (fcitx5-vinput-lite + ibus-vinput-lite)
           rpmbuild -bb --without local_asr "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
           mkdir -p dist/lite
-          find "${HOME}/rpmbuild/RPMS" -name 'vinput-lite-[0-9]*.rpm' -exec cp {} dist/lite/ \;
+          find "${HOME}/rpmbuild/RPMS" -name '*.rpm' -exec cp {} dist/lite/ \;
 
       - uses: actions/upload-artifact@v6
         with:

@@ -28,15 +28,13 @@ https://github.com/user-attachments/assets/5a548a68-153c-4842-bab6-926f30bb720e
 
 ## 软件包结构
 
-Vinput 3.0 将核心运行时与输入法前端拆分为独立软件包，**无强绑定的默认前端**——按需安装 **1 个核心包** + **你使用的前端包** 即可：
+Vinput 3.0 按输入法框架直接发行**自包含单包**（每个包均内置 `vinput-daemon`、`vinput` CLI、`vinput-gui` 与对应前端），**无默认捆绑项**——按你使用的桌面输入法直接装对应的 **1 个包** 即可：
 
-| 包名 | 内容 |
-|------|------|
-| `vinput` | 核心包（`vinput-daemon`、`vinput` CLI、`vinput-gui` + 本地 `sherpa-onnx` 离线推理） |
-| `vinput-lite` | 极简核心包（纯云端 ASR + LLM，零本地 ONNX 运行时依赖） |
-| `fcitx5-vinput` | Fcitx5 输入法前端插件（`fcitx5-vinput.so`） |
-| `fcitx4-vinput` | Fcitx4 全局模块前端插件（`fcitx-vinput.so`） |
-| `ibus-vinput` | 轻量级 IBus 输入法引擎（`ibus-engine-vinput`） |
+| 包名 | 适用输入法 | 版本变体 |
+|------|------------|----------|
+| `fcitx5-vinput` / `fcitx5-vinput-lite` | Fcitx5 | 完整版（带本地 `sherpa-onnx` 离线推理）/ Lite 版（纯云端 ASR + LLM） |
+| `ibus-vinput` / `ibus-vinput-lite` | IBus | 完整版 / Lite 版 |
+| `fcitx4-vinput` / `fcitx4-vinput-lite` | Fcitx4 | 完整版 / Lite 版（Debian 11 / 银河麒麟 V10 / 统信 UOS V20 及 Arch AUR 模板） |
 
 ## 安装
 
@@ -45,19 +43,23 @@ Vinput 3.0 将核心运行时与输入法前端拆分为独立软件包，**无�
 ```bash
 sudo dnf copr enable xifan/fcitx5-vinput-bin
 
-# 安装核心包（vinput 或 vinput-lite）+ 你需要的前端包：
-sudo dnf install vinput fcitx5-vinput
-# 或 IBus / Fcitx4 / Lite 组合：
-sudo dnf install vinput-lite ibus-vinput
-sudo dnf install vinput fcitx4-vinput
+# Fcitx5（完整版或 Lite 版）：
+sudo dnf install fcitx5-vinput
+sudo dnf install fcitx5-vinput-lite
+
+# IBus（完整版或 Lite 版）：
+sudo dnf install ibus-vinput
+sudo dnf install ibus-vinput-lite
 ```
 
 ### openSUSE Leap
 
-从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载核心 RPM（`vinput` 或 `vinput-lite`）与对应前端 RPM（`fcitx5-vinput` / `fcitx4-vinput` / `ibus-vinput`）：
+从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载对应单包 RPM（`fcitx5-vinput` / `ibus-vinput` 或各自 `-lite`）：
 
 ```bash
-sudo zypper install ./vinput-*.rpm ./fcitx5-vinput-*.rpm
+sudo zypper install ./fcitx5-vinput-*.rpm
+# 或 IBus：
+sudo zypper install ./ibus-vinput-*.rpm
 ```
 
 ### Ubuntu 24.04 (PPA)
@@ -66,49 +68,54 @@ sudo zypper install ./vinput-*.rpm ./fcitx5-vinput-*.rpm
 sudo add-apt-repository ppa:xifan233/ppa
 sudo apt update
 
-# 安装核心包（vinput 或 vinput-lite）+ 你需要的前端包：
-sudo apt install vinput fcitx5-vinput
-# 或 IBus / Fcitx4 / Lite 组合：
-sudo apt install vinput-lite ibus-vinput
-sudo apt install vinput fcitx4-vinput
+# Fcitx5（完整版或 Lite 版）：
+sudo apt install fcitx5-vinput
+sudo apt install fcitx5-vinput-lite
+
+# IBus（完整版或 Lite 版）：
+sudo apt install ibus-vinput
+sudo apt install ibus-vinput-lite
 ```
 
 ### Ubuntu / Debian（手动安装）
 
-从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载核心 `.deb`（`vinput` 或 `vinput-lite`）和对应前端 `.deb`（`fcitx5-vinput` / `fcitx4-vinput` / `ibus-vinput`）：
+从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载对应单包 `.deb`：
 
 ```bash
-sudo apt install ./vinput_*.deb ./fcitx5-vinput_*.deb
-# 或 IBus / Fcitx4 / Lite 组合：
-sudo apt install ./vinput-lite_*.deb ./ibus-vinput_*.deb
-sudo apt install ./vinput_*.deb ./fcitx4-vinput_*.deb
+# Ubuntu 24.04 / Debian 12 / Debian 11（Fcitx5 或 IBus）：
+sudo apt install ./fcitx5-vinput_*.deb
+sudo apt install ./ibus-vinput_*.deb
+
+# Debian 11 / 银河麒麟 V10 / 统信 UOS V20（Fcitx4）：
+sudo apt install ./fcitx4-vinput_*.deb
 ```
 
 ### Arch Linux
 
-从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载对应 `.pkg.tar.zst`（或使用 `packaging/arch/` 自行构建）：
+从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载对应单包 `.pkg.tar.zst`（或使用 [archlinuxcn](https://www.archlinuxcn.org/archlinux-cn-repo-and-mirror/) / AUR）：
 
 ```bash
-sudo pacman -U vinput-*.pkg.tar.zst fcitx5-vinput-*.pkg.tar.zst
-# 或 IBus / Lite 组合：
-sudo pacman -U vinput-lite-*.pkg.tar.zst ibus-vinput-*.pkg.tar.zst
+sudo pacman -U fcitx5-vinput-*.pkg.tar.zst
+# 或 IBus / Lite 版：
+sudo pacman -U ibus-vinput-*.pkg.tar.zst
+sudo pacman -U fcitx5-vinput-lite-*.pkg.tar.zst
 ```
 
-若在 Arch Linux 上使用 Fcitx4（需先从 AUR 安装 `fcitx`），可使用 `packaging/arch/PKGBUILD.fcitx4.in` 单独构建 `fcitx4-vinput`。
+若在 Arch Linux 上使用 Fcitx4（需先从 AUR 安装 `fcitx`），可使用 `packaging/arch/PKGBUILD.fcitx4.in` 构建自包含的 `fcitx4-vinput`。
 
 ### Nix (flake)
 
-支持 `x86_64-linux` 和 `aarch64-linux`。不设默认捆绑前端，请显式选择核心包（`vinput` 或 `vinput-lite`）和前端包（`fcitx5-vinput` 或 `ibus-vinput`）：
+支持 `x86_64-linux` 和 `aarch64-linux`。不设默认项，直接选择对应输入法的单个包即可：
 
 ```nix
 inputs.vinput.url = "github:vinput-universe/vinput";
 
-# 核心包：
-#   inputs.vinput.packages.${system}.vinput
-#   inputs.vinput.packages.${system}.vinput-lite
-# 前端包：
+# Fcitx5：
 #   inputs.vinput.packages.${system}.fcitx5-vinput
+#   inputs.vinput.packages.${system}.fcitx5-vinput-lite
+# IBus：
 #   inputs.vinput.packages.${system}.ibus-vinput
+#   inputs.vinput.packages.${system}.ibus-vinput-lite
 ```
 
 通过 [Cachix](https://fcitx5-vinput.cachix.org) 提供二进制缓存：
@@ -149,11 +156,11 @@ flatpak kill org.fcitx.Fcitx5
 
 | 安装包 | 适用系统 | 说明 |
 |--------|----------|------|
-| `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+、Linux Mint 22+ | glibc 2.39+、Qt 6；拆分为 `vinput`/`vinput-lite` + `fcitx5-vinput` + `fcitx4-vinput` + `ibus-vinput` |
-| `*debian12_{amd64,arm64}.deb` | Debian 12+ 及基于 Debian 12 的发行版 | glibc 2.36+、Qt 6；核心包 + 3 个前端子包 |
-| `*debian11_{amd64,arm64}.deb` | Debian 11、银河麒麟 V10 SP1、统信 UOS V20 等基于 glibc 2.31 的发行版 | glibc 2.31+、Qt 5（`>= 5.12`）；核心包 + 3 个前端子包 |
-| `*.rpm` | Fedora 43+、openSUSE Leap 15.6+ | Qt 6；核心包 + 3 个前端子包 |
-| `*.pkg.tar.zst` | Arch Linux 及 Arch 系发行版 | Qt 6；拆分为 `vinput`/`vinput-lite` + `fcitx5-vinput` + `ibus-vinput` |
+| `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+、Linux Mint 22+ | glibc 2.39+、Qt 6；`fcitx5-vinput` 与 `ibus-vinput`（+ `-lite`） |
+| `*debian12_{amd64,arm64}.deb` | Debian 12+ 及基于 Debian 12 的发行版 | glibc 2.36+、Qt 6；`fcitx5-vinput` 与 `ibus-vinput`（+ `-lite`） |
+| `*debian11_{amd64,arm64}.deb` | Debian 11、银河麒麟 V10/V11、统信 UOS V20/V25 等基于 glibc 2.31 的发行版 | glibc 2.31+、Qt 5（`>= 5.12`）；`fcitx5-vinput`、`fcitx4-vinput`、`ibus-vinput`（+ `-lite`） |
+| `*.rpm` | Fedora 43+、openSUSE Leap 15.6+ | Qt 6；`fcitx5-vinput` 与 `ibus-vinput`（+ `-lite`） |
+| `*.pkg.tar.zst` | Arch Linux 及 Arch 系发行版 | Qt 6；`fcitx5-vinput` 与 `ibus-vinput`（+ `-lite`） |
 | `*.flatpak` | Flatpak 版 `org.fcitx.Fcitx5` 环境 | Fcitx5 沙箱扩展 |
 | `vinput_*_linux_{x86_64,aarch64}_*.tar.gz` | 通用 Linux（`x86_64` / `aarch64`） | 基于 Ubuntu 24.04 基线构建 |
 

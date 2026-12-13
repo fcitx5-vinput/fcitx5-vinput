@@ -189,10 +189,10 @@ jobs:
         run: |
           version="${{ needs.source_archive.outputs.package_version }}"
           ppa_revision="${PPA_REVISION}"
-          pkg="vinput_${version}-1ppa${ppa_revision}~noble1"
+          pkg="fcitx5-vinput_${version}-1ppa${ppa_revision}~noble1"
           runtime_dir="${GITHUB_WORKSPACE}/runtime"
-          orig_tar="vinput_${version}.orig.tar.gz"
-          orig_runtime_tar="vinput_${version}.orig-runtime.tar.gz"
+          orig_tar="fcitx5-vinput_${version}.orig.tar.gz"
+          orig_runtime_tar="fcitx5-vinput_${version}.orig-runtime.tar.gz"
           launchpad_files_base="https://launchpad.net/~xifan233/+archive/ubuntu/ppa/+files"
 
           if curl -fsSL -o "${orig_tar}" \
@@ -219,7 +219,7 @@ jobs:
 
           cd "vinput-${version}"
           cp -r packaging/debian debian
-          dch --create --package vinput \
+          dch --create --package fcitx5-vinput \
             --newversion "${version}-1ppa${ppa_revision}~noble1" \
             --distribution noble \
             "Release ${version}"
@@ -238,18 +238,18 @@ jobs:
         run: |
           version="${{ needs.source_archive.outputs.package_version }}"
           ppa_revision="${PPA_REVISION}"
-          pkg="vinput-lite_${version}-1ppa${ppa_revision}~noble1"
-          orig_tar="vinput-lite_${version}.orig.tar.gz"
+          pkg="fcitx5-vinput-lite_${version}-1ppa${ppa_revision}~noble1"
+          orig_tar="fcitx5-vinput-lite_${version}.orig.tar.gz"
 
-          rm -rf "vinput-${version}" "vinput-lite-${version}"
+          rm -rf "vinput-${version}" "fcitx5-vinput-lite-${version}"
           tar -xf "dist/${{ needs.source_archive.outputs.source_archive }}"
-          mv "vinput-${version}" "vinput-lite-${version}"
+          mv "vinput-${version}" "fcitx5-vinput-lite-${version}"
           cp "dist/${{ needs.source_archive.outputs.source_archive }}" "${orig_tar}"
 
-          cd "vinput-lite-${version}"
+          cd "fcitx5-vinput-lite-${version}"
           rm -rf debian
           cp -r packaging/debian-lite debian
-          dch --create --package vinput-lite \
+          dch --create --package fcitx5-vinput-lite \
             --newversion "${version}-1ppa${ppa_revision}~noble1" \
             --distribution noble \
             "Release ${version} (Lite build)"
