@@ -57,11 +57,6 @@ msgstr "配置迁移已顺利完成："
 msgid "Backed up core config to: %s"
 msgstr "核心配置已备份至：%s"
 
-#: src/cli/config/config_actions.cpp:105
-#, c-format
-msgid "Backed up addon config to: %s"
-msgstr "插件配置已备份至：%s"
-
 #: src/cli/config/config_actions.cpp:108
 msgid "FILE"
 msgstr "文件"

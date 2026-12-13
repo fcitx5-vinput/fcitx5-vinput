@@ -16,12 +16,6 @@
 #include "cli/utils/editor_utils.h"
 #include "cli/utils/formatter.h"
 
-#include "config.h"
-
-#if VINPUT_BUILD_FCITX5_ADDON
-#include "fcitx5/config/fcitx_config_migration.h"
-#endif
-
 int RunConfigDomainGet(const std::string& path, Formatter& fmt, const CliContext& ctx) {
   auto value_res = vinput::config::GetConfigValue(path);
   if (!value_res) {
@@ -70,12 +64,7 @@ int RunConfigDomainEdit(const std::string& target, Formatter& fmt, const CliCont
 }
 
 int RunConfigMigrate(bool dry_run, Formatter& fmt, const CliContext& ctx) {
-#if VINPUT_BUILD_FCITX5_ADDON
-  const auto report = vinput::migration::RunConfigMigration(dry_run, {}, {},
-                                                            vinput::addon::MigrateFcitxAddonConfig);
-#else
   const auto report = vinput::migration::RunConfigMigration(dry_run);
-#endif
 
   if (!report.error.empty()) {
     fmt.PrintError(report.error);
@@ -88,9 +77,7 @@ int RunConfigMigrate(bool dry_run, Formatter& fmt, const CliContext& ctx) {
     j["applied"] = report.applied;
     j["dry_run"] = dry_run;
     j["config_file"] = report.config_file.string();
-    j["conf_file"] = report.conf_file.string();
     j["config_backup"] = report.config_backup.string();
-    j["conf_backup"] = report.conf_backup.string();
     glz::json_t changes = glz::json_t(glz::json_t::array_t{});
     changes.get_array().reserve(report.changes.size());
     for (const auto& ch : report.changes) {
@@ -117,9 +104,6 @@ int RunConfigMigrate(bool dry_run, Formatter& fmt, const CliContext& ctx) {
 
   if (!report.config_backup.empty()) {
     fmt.PrintInfo(::fmt::sprintf(_("Backed up core config to: %s"), report.config_backup.c_str()));
-  }
-  if (!report.conf_backup.empty()) {
-    fmt.PrintInfo(::fmt::sprintf(_("Backed up addon config to: %s"), report.conf_backup.c_str()));
   }
 
   const std::vector<std::string> headers = {_("FILE"), _("CHANGE")};

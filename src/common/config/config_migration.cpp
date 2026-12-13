@@ -540,6 +540,22 @@ bool MigrateJsonConfig(glz::json_t& config_data, const std::vector<MigrationRule
   return rules_changed || ver_changed;
 }
 
+tl::expected<std::filesystem::path, std::string>
+CreateBackupFile(const std::filesystem::path& target_path, std::string_view raw_content,
+                 std::string_view timestamp) {
+  std::error_code ec;
+  const auto backup_dir = target_path.parent_path() / "backups";
+  std::filesystem::create_directories(backup_dir, ec);
+  auto backup_file =
+      backup_dir / (target_path.filename().string() + ".bak." + std::string(timestamp));
+  auto res = vinput::file::AtomicWriteTextFile(backup_file, raw_content);
+  if (!res) {
+    return tl::make_unexpected("Failed to create backup for " + target_path.string() + ": " +
+                               res.error());
+  }
+  return backup_file;
+}
+
 bool SaveMigratedConfig(const LoadedInputs& inputs, const glz::json_t& config_data,
                         std::string_view timestamp, MigrationReport& report) {
   auto backup_res = CreateBackupFile(inputs.real_config_path, inputs.raw_config, timestamp);
@@ -556,15 +572,6 @@ bool SaveMigratedConfig(const LoadedInputs& inputs, const glz::json_t& config_da
     return false;
   }
   return true;
-}
-
-void ResolveReportPaths(const std::filesystem::path& config_path,
-                        const std::filesystem::path& conf_path, bool has_addon_migrator,
-                        MigrationReport& report) {
-  report.config_file = config_path.empty() ? vinput::path::CoreConfigPath() : config_path;
-  if (has_addon_migrator) {
-    report.conf_file = conf_path.empty() ? vinput::path::FcitxAddonConfigPath() : conf_path;
-  }
 }
 
 bool ApplyCoreJsonMigration(LoadedInputs& inputs, bool dry_run, std::string_view timestamp,
@@ -587,27 +594,9 @@ bool ApplyCoreJsonMigration(LoadedInputs& inputs, bool dry_run, std::string_view
 
 } // namespace
 
-tl::expected<std::filesystem::path, std::string>
-CreateBackupFile(const std::filesystem::path& target_path, std::string_view raw_content,
-                 std::string_view timestamp) {
-  std::error_code ec;
-  const auto backup_dir = target_path.parent_path() / "backups";
-  std::filesystem::create_directories(backup_dir, ec);
-  auto backup_file =
-      backup_dir / (target_path.filename().string() + ".bak." + std::string(timestamp));
-  auto res = vinput::file::AtomicWriteTextFile(backup_file, raw_content);
-  if (!res) {
-    return tl::make_unexpected("Failed to create backup for " + target_path.string() + ": " +
-                               res.error());
-  }
-  return backup_file;
-}
-
-MigrationReport RunConfigMigration(bool dry_run, const std::filesystem::path& config_path,
-                                   const std::filesystem::path& conf_path,
-                                   AddonConfMigrator addon_migrator) {
+MigrationReport RunConfigMigration(bool dry_run, const std::filesystem::path& config_path) {
   MigrationReport report;
-  ResolveReportPaths(config_path, conf_path, addon_migrator != nullptr, report);
+  report.config_file = config_path.empty() ? vinput::path::CoreConfigPath() : config_path;
 
   auto loaded_inputs = ResolveAndLoadInputs(report);
   if (!loaded_inputs.has_value()) {
@@ -620,23 +609,8 @@ MigrationReport RunConfigMigration(bool dry_run, const std::filesystem::path& co
     return report;
   }
 
-  const auto addon_status = addon_migrator != nullptr
-                                ? addon_migrator(dry_run, report.conf_file, timestamp, report)
-                                : AddonConfMigrationStatus::Unchanged;
-  if (addon_status == AddonConfMigrationStatus::Error || !report.error.empty()) {
-    report.needed = report.needed || !report.changes.empty();
-    report.applied = !dry_run && config_changed;
-    if (report.applied && !report.config_backup.empty()) {
-      report.error +=
-          " (core config was already migrated; backup: " + report.config_backup.string() + ")";
-    }
-    return report;
-  }
-
-  const bool addon_changed = (addon_status != AddonConfMigrationStatus::Unchanged);
-  report.needed = !report.changes.empty() || config_changed || addon_changed;
-  report.applied =
-      !dry_run && (config_changed || addon_status == AddonConfMigrationStatus::Applied);
+  report.needed = !report.changes.empty() || config_changed;
+  report.applied = !dry_run && config_changed;
   return report;
 }
 
