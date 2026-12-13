@@ -17,7 +17,7 @@ else ()
 endif ()
 
 set(VINPUT_SYSTEMD_SERVICE_FILE "${CMAKE_CURRENT_BINARY_DIR}/vinput-daemon.service")
-set(VINPUT_DBUS_SERVICE_FILE "${CMAKE_CURRENT_BINARY_DIR}/org.fcitx.Vinput.service")
+set(VINPUT_DBUS_SERVICE_FILE "${CMAKE_CURRENT_BINARY_DIR}/org.vinput.Daemon.service")
 
 if (VINPUT_ENABLE_LOCAL_ASR AND VINPUT_RUNTIME_MODE STREQUAL "bundled")
   if (IS_ABSOLUTE "${VINPUT_RUNTIME_LIBDIR}")
@@ -91,7 +91,7 @@ configure_file(
   "${CMAKE_SOURCE_DIR}/systemd/vinput-daemon.service.in" "${VINPUT_SYSTEMD_SERVICE_FILE}" @ONLY
 )
 configure_file(
-  "${CMAKE_SOURCE_DIR}/data/org.fcitx.Vinput.service.in" "${VINPUT_DBUS_SERVICE_FILE}" @ONLY
+  "${CMAKE_SOURCE_DIR}/data/org.vinput.Daemon.service.in" "${VINPUT_DBUS_SERVICE_FILE}" @ONLY
 )
 
 install(TARGETS daemon DESTINATION ${CMAKE_INSTALL_BINDIR})

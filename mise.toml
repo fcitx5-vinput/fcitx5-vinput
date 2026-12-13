@@ -148,7 +148,7 @@ if [ "$prefix" = "/usr" ]; then
   echo "== Stale /usr/local Paths =="
   for p in /usr/local/bin/vinput /usr/local/bin/vinput-daemon /usr/local/bin/vinput-gui \
            /usr/local/share/systemd/user/vinput-daemon.service \
-           /usr/local/share/dbus-1/services/org.fcitx.Vinput.service \
+           /usr/local/share/dbus-1/services/org.vinput.Daemon.service \
            /usr/local/share/applications/vinput-gui.desktop; do
     if [ -e "$p" ]; then
       ls -ld "$p"

@@ -6,9 +6,9 @@
 
 namespace vinput::dbus {
 
-constexpr const char* kBusName = "org.fcitx.Vinput";
-constexpr const char* kObjectPath = "/org/fcitx/Vinput";
-constexpr const char* kInterface = "org.fcitx.Vinput.Service";
+constexpr const char* kBusName = "org.vinput.Daemon";
+constexpr const char* kObjectPath = "/org/vinput/Daemon";
+constexpr const char* kInterface = "org.vinput.Daemon";
 
 constexpr const char* kMethodStartRecording = "StartRecording";
 constexpr const char* kMethodStartCommandRecording = "StartCommandRecording";
@@ -27,7 +27,7 @@ constexpr const char* kSignalRecognitionPartial = "RecognitionPartial";
 constexpr const char* kSignalStatusChanged = "StatusChanged";
 constexpr const char* kSignalStreamEvent = "StreamEvent";
 
-constexpr const char* kErrorOperationFailed = "org.fcitx.Vinput.Error.OperationFailed";
+constexpr const char* kErrorOperationFailed = "org.vinput.Daemon.Error.OperationFailed";
 constexpr const char* kStatusIdle = "idle";
 constexpr const char* kStatusStarting = "starting";
 constexpr const char* kStatusRecording = "recording";

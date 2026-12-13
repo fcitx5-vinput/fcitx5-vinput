@@ -22,7 +22,7 @@ fcitx5-vinput - Architecture overview and concepts of voice input for Fcitx5
 |  |  - UI notifications & candidate window presentation   |  |
 |  +---------------------------+---------------------------+  |
 +------------------------------|------------------------------+
-                               | D-Bus (org.fcitx.Vinput)
+                               | D-Bus (org.vinput.Daemon)
                                v
 +-------------------------------------------------------------+
 |                       vinput-daemon                         |

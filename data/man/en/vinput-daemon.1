@@ -18,7 +18,7 @@ variable.
 \f[B]vinput\-daemon\f[R] is the background service component of
 \f[B]fcitx5\-vinput\f[R].
 It communicates with the Fcitx5 addon over D\-Bus
-(\f[CR]org.fcitx.Vinput\f[R]).
+(\f[CR]org.vinput.Daemon\f[R]).
 .PP
 The daemon is responsible for:
 .IP \(bu 2
@@ -74,7 +74,7 @@ Primary daemon configuration file.
 \f[I]/usr/share/systemd/user/vinput\-daemon.service\f[R]
 Systemd user unit definition.
 .TP
-\f[I]/usr/share/dbus\-1/services/org.fcitx.Vinput.service\f[R]
+\f[I]/usr/share/dbus\-1/services/org.vinput.Daemon.service\f[R]
 D\-Bus activation service file.
 .SH SEE ALSO
 \f[B]vinput\f[R](1), \f[B]vinput\-config\f[R](5), \f[B]fcitx5\f[R](1),

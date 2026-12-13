@@ -4,7 +4,7 @@ After=pulseaudio.service pipewire-pulse.service
 
 [Service]
 Type=dbus
-BusName=org.fcitx.Vinput
+BusName=org.vinput.Daemon
 ExecStart=@VINPUT_DAEMON_EXECUTABLE@
 
 [Install]

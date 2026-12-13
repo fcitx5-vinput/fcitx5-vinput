@@ -17,7 +17,7 @@ vinput-daemon - fcitx5-vinput 后台语音识别与处理守护进程
 :   设置日志过滤门槛：`trace`、`debug`、`info`、`warn`、`error`、`critical`、`off`（默认值：`info`）。亦可通过环境变量 `VINPUT_LOG_LEVEL` 设置。
 
 # 描述
-**vinput-daemon** 是 **fcitx5-vinput** 的后台核心服务组件，通过 D-Bus（`org.fcitx.Vinput`）与 Fcitx5 插件及 CLI 工具通信。
+**vinput-daemon** 是 **fcitx5-vinput** 的后台核心服务组件，通过 D-Bus（`org.vinput.Daemon`）与 Fcitx5 插件及 CLI 工具通信。
 
 守护进程的主要职责包括：
 
@@ -61,7 +61,7 @@ vinput-daemon - fcitx5-vinput 后台语音识别与处理守护进程
 */usr/share/systemd/user/vinput-daemon.service*
 :   Systemd 用户服务单元文件。
 
-*/usr/share/dbus-1/services/org.fcitx.Vinput.service*
+*/usr/share/dbus-1/services/org.vinput.Daemon.service*
 :   D-Bus 激活配置文件。
 
 # 另请参阅

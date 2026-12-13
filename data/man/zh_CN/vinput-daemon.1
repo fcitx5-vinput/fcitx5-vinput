@@ -12,7 +12,7 @@ vinput\-daemon \- fcitx5\-vinput 后台语音识别与处理守护进程
 \f[CR]VINPUT_LOG_LEVEL\f[R] 设置。
 .SH 描述
 \f[B]vinput\-daemon\f[R] 是 \f[B]fcitx5\-vinput\f[R]
-的后台核心服务组件，通过 D\-Bus（\f[CR]org.fcitx.Vinput\f[R]）与 Fcitx5
+的后台核心服务组件，通过 D\-Bus（\f[CR]org.vinput.Daemon\f[R]）与 Fcitx5
 插件及 CLI 工具通信。
 .PP
 守护进程的主要职责包括：
@@ -62,7 +62,7 @@ Ducking）。
 \f[I]/usr/share/systemd/user/vinput\-daemon.service\f[R]
 Systemd 用户服务单元文件。
 .TP
-\f[I]/usr/share/dbus\-1/services/org.fcitx.Vinput.service\f[R]
+\f[I]/usr/share/dbus\-1/services/org.vinput.Daemon.service\f[R]
 D\-Bus 激活配置文件。
 .SH 另请参阅
 \f[B]vinput\f[R](1), \f[B]vinput\-config\f[R](5), \f[B]fcitx5\f[R](1),

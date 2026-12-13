@@ -1,4 +1,4 @@
 [D-BUS Service]
-Name=org.fcitx.Vinput
+Name=org.vinput.Daemon
 Exec=@VINPUT_DAEMON_EXECUTABLE@
 SystemdService=vinput-daemon.service

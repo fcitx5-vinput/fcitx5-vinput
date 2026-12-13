@@ -17,7 +17,7 @@ vinput-daemon - Background speech recognition and processing daemon for fcitx5-v
 :   Set log filtering threshold: `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off` (default: `info`). Can also be specified via the `VINPUT_LOG_LEVEL` environment variable.
 
 # DESCRIPTION
-**vinput-daemon** is the background service component of **fcitx5-vinput**. It communicates with the Fcitx5 addon over D-Bus (`org.fcitx.Vinput`).
+**vinput-daemon** is the background service component of **fcitx5-vinput**. It communicates with the Fcitx5 addon over D-Bus (`org.vinput.Daemon`).
 
 The daemon is responsible for:
 
@@ -61,7 +61,7 @@ While idle, the daemon keeps only a lightweight control context open and **never
 */usr/share/systemd/user/vinput-daemon.service*
 :   Systemd user unit definition.
 
-*/usr/share/dbus-1/services/org.fcitx.Vinput.service*
+*/usr/share/dbus-1/services/org.vinput.Daemon.service*
 :   D-Bus activation service file.
 
 # SEE ALSO

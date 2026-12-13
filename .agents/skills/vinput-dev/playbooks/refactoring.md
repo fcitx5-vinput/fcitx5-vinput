@@ -11,7 +11,7 @@ Canonical execution workflow for restructuring existing code while strictly pres
 
 ### 1. Pin the Contract First
 - Explicitly verify what external interfaces and behaviors must stay invariant:
-  - D-Bus method signatures and properties (`org.fcitx.Vinput`).
+  - D-Bus method signatures and properties (`org.vinput.Daemon`).
   - Glaze JSON schema fields in `config.json`.
   - Three-stream helper contracts (`stdin`, `stdout`, `stderr` notification line).
   - libpulse real-time lock-free audio capture contracts.

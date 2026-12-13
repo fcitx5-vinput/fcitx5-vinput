@@ -27,7 +27,7 @@ When a crash or abnormal termination occurs (`SIGSEGV`, `SIGABRT`, `SIGBUS`):
    ```
 3. **Map thread topology**:
    - **libpulse RT Callback**: Look for buffer pointer invalidation, memory allocation during callback, or priority inversion in `OnStreamRead` (`audio_capture.cpp`).
-   - **D-Bus Event Loop**: Check iterator invalidation, null message dereferences, or unhandled exceptions in `org.fcitx.Vinput`.
+   - **D-Bus Event Loop**: Check iterator invalidation, null message dereferences, or unhandled exceptions in `org.vinput.Daemon`.
    - **ASR Inference Worker**: Check tensor shape mismatches, slice out-of-bounds, or float conversion overflows in Sherpa-ONNX/VAD.
 
 *Completion criterion*: Exact crash thread identified with full stack trace and source line mapping.
@@ -62,7 +62,7 @@ When the daemon hangs, stalls, or drops IPC requests:
 
 1. **Monitor live D-Bus traffic**:
    ```bash
-   busctl --user monitor org.fcitx.Vinput
+   busctl --user monitor org.vinput.Daemon
    ```
 2. **Trace system calls and futex locks**:
    ```bash

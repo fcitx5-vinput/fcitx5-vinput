@@ -20,11 +20,11 @@ The canonical execution workflow for diagnosing PulseAudio / `pipewire-pulse` au
 2. **D-Bus IPC Inspection**:
    - Verify daemon D-Bus service registration:
      ```bash
-     busctl --user status org.fcitx.Vinput
+     busctl --user status org.vinput.Daemon
      ```
    - Monitor live method calls and property changes:
      ```bash
-     busctl --user monitor org.fcitx.Vinput
+     busctl --user monitor org.vinput.Daemon
      ```
 
 3. **libpulse Capture Stream & Buffer Tracing**:
