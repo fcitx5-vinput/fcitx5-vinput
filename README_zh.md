@@ -45,16 +45,15 @@ Vinput 3.0 将核心运行时与输入法前端拆分为独立软件包，**无�
 ```bash
 sudo dnf copr enable xifan/fcitx5-vinput-bin
 
-# 安装核心包（vinput 或 vinput-lite）+ 你需要的前端包：
+# 安装核心包（vinput 或 vinput-lite）+ 你需要的前端包（fcitx5-vinput 或 ibus-vinput）：
 sudo dnf install vinput fcitx5-vinput
-# 或 IBus / Fcitx4 / Lite 组合：
+# 或 IBus / Lite 组合：
 sudo dnf install vinput-lite ibus-vinput
-sudo dnf install vinput fcitx4-vinput
 ```
 
 ### openSUSE Leap
 
-从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载核心 RPM（`vinput` 或 `vinput-lite`）与对应前端 RPM（`fcitx5-vinput` / `fcitx4-vinput` / `ibus-vinput`）：
+从 [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest) 下载核心 RPM（`vinput` 或 `vinput-lite`）与对应前端 RPM（`fcitx5-vinput` 或 `ibus-vinput`）：
 
 ```bash
 sudo zypper install ./vinput-*.rpm ./fcitx5-vinput-*.rpm
@@ -152,7 +151,7 @@ flatpak kill org.fcitx.Fcitx5
 | `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+、Linux Mint 22+ | glibc 2.39+、Qt 6；拆分为 `vinput`/`vinput-lite` + `fcitx5-vinput` + `fcitx4-vinput` + `ibus-vinput` |
 | `*debian12_{amd64,arm64}.deb` | Debian 12+ 及基于 Debian 12 的发行版 | glibc 2.36+、Qt 6；核心包 + 3 个前端子包 |
 | `*debian11_{amd64,arm64}.deb` | Debian 11、银河麒麟 V10 SP1、统信 UOS V20 等基于 glibc 2.31 的发行版 | glibc 2.31+、Qt 5（`>= 5.12`）；核心包 + 3 个前端子包 |
-| `*.rpm` | Fedora 43+、openSUSE Leap 15.6+ | Qt 6；核心包 + 3 个前端子包 |
+| `*.rpm` | Fedora 43+、openSUSE Leap 15.6+ | Qt 6；拆分为 `vinput`/`vinput-lite` + `fcitx5-vinput` + `ibus-vinput` |
 | `*.pkg.tar.zst` | Arch Linux 及 Arch 系发行版 | Qt 6；拆分为 `vinput`/`vinput-lite` + `fcitx5-vinput` + `ibus-vinput` |
 | `*.flatpak` | Flatpak 版 `org.fcitx.Fcitx5` 环境 | Fcitx5 沙箱扩展 |
 | `vinput_*_linux_{x86_64,aarch64}_*.tar.gz` | 通用 Linux（`x86_64` / `aarch64`） | 基于 Ubuntu 24.04 基线构建 |

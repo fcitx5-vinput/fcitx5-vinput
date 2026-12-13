@@ -45,16 +45,15 @@ Vinput 3.0 splits the core runtime and input-method frontends into independent p
 ```bash
 sudo dnf copr enable xifan/fcitx5-vinput-bin
 
-# Install core (vinput or vinput-lite) + your chosen frontend(s):
+# Install core (vinput or vinput-lite) + your chosen frontend (fcitx5-vinput or ibus-vinput):
 sudo dnf install vinput fcitx5-vinput
-# Or for IBus / Fcitx4 / Lite:
+# Or for IBus / Lite:
 sudo dnf install vinput-lite ibus-vinput
-sudo dnf install vinput fcitx4-vinput
 ```
 
 ### openSUSE Leap
 
-Download `vinput` (or `vinput-lite`) plus your frontend RPM (`fcitx5-vinput`, `fcitx4-vinput`, or `ibus-vinput`) from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
+Download `vinput` (or `vinput-lite`) plus your frontend RPM (`fcitx5-vinput` or `ibus-vinput`) from [GitHub Releases](https://github.com/vinput-universe/vinput/releases/latest):
 
 ```bash
 sudo zypper install ./vinput-*.rpm ./fcitx5-vinput-*.rpm
@@ -152,7 +151,7 @@ Download packages from [GitHub Releases](https://github.com/vinput-universe/vinp
 | `*ubuntu24.04_{amd64,arm64}.deb` | Ubuntu 24.04+, Linux Mint 22+ | glibc 2.39+, Qt 6; split `vinput`/`vinput-lite` + `fcitx5-vinput` + `fcitx4-vinput` + `ibus-vinput` |
 | `*debian12_{amd64,arm64}.deb` | Debian 12+ and Debian 12-based distros | glibc 2.36+, Qt 6; split core + 3 frontends |
 | `*debian11_{amd64,arm64}.deb` | Debian 11, Kylin V10 SP1, UOS V20, legacy Debian-based distros | glibc 2.31+, Qt 5 (`>= 5.12`); split core + 3 frontends |
-| `*.rpm` | Fedora 43+, openSUSE Leap 15.6+ | Qt 6; split core + 3 frontends |
+| `*.rpm` | Fedora 43+, openSUSE Leap 15.6+ | Qt 6; split `vinput`/`vinput-lite` + `fcitx5-vinput` + `ibus-vinput` |
 | `*.pkg.tar.zst` | Arch Linux and Arch-based distros | Qt 6; split `vinput`/`vinput-lite` + `fcitx5-vinput` + `ibus-vinput` |
 | `*.flatpak` | Systems running Flatpak `org.fcitx.Fcitx5` | Sandboxed Fcitx5 addon |
 | `vinput_*_linux_{x86_64,aarch64}_*.tar.gz` | Generic Linux (`x86_64` / `aarch64`) | Built on Ubuntu 24.04 baseline |
