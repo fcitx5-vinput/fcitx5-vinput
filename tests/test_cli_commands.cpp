@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "common/registry/registry_i18n.h"
-#include "common/registry/registry_models.h"
 #include "common/registry/registry_scripts.h"
 #include "common/utils/file_utils.h"
 #include "common/utils/sandbox.h"
