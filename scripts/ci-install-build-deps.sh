@@ -2,17 +2,20 @@
 set -euo pipefail
 
 if [[ $# -lt 1 || $# -gt 2 ]]; then
-  echo "usage: $0 <ubuntu24.04|debian12|debian11|fedora43|opensuse-leap|archlinux> [--no-fcitx5]" >&2
+  echo "usage: $0 <ubuntu24.04|debian12|debian11|fedora43|opensuse-leap|archlinux> [--no-fcitx5|--all-frontends]" >&2
   exit 1
 fi
 
 target=$1
 install_fcitx5=true
+install_all_frontends=false
 if [[ $# -eq 2 ]]; then
   if [[ "$2" == "--no-fcitx5" && "${target}" == "ubuntu24.04" ]]; then
     install_fcitx5=false
+  elif [[ "$2" == "--all-frontends" && "${target}" == "ubuntu24.04" ]]; then
+    install_all_frontends=true
   else
-    echo "usage: $0 <ubuntu24.04|debian12|debian11|fedora43|opensuse-leap|archlinux> [--no-fcitx5]" >&2
+    echo "usage: $0 <ubuntu24.04|debian12|debian11|fedora43|opensuse-leap|archlinux> [--no-fcitx5|--all-frontends]" >&2
     exit 1
   fi
 fi
@@ -76,6 +79,9 @@ ubuntu_apt_packages=(
 )
 if [[ "${install_fcitx5}" == "true" ]]; then
   ubuntu_apt_packages+=("${fcitx5_apt_packages[@]}")
+fi
+if [[ "${install_all_frontends}" == "true" ]]; then
+  ubuntu_apt_packages+=(fcitx-libs-dev libibus-1.0-dev)
 fi
 
 install_qt_apt() {
@@ -271,7 +277,9 @@ debian12)
     libfcitx5core-dev \
     libfcitx5config-dev \
     libfcitx5utils-dev \
-    fcitx5-modules-dev
+    fcitx5-modules-dev \
+    fcitx-libs-dev \
+    libibus-1.0-dev
   update-alternatives --install /usr/bin/clang clang /usr/bin/clang-16 100 \
     --slave /usr/bin/clang++ clang++ /usr/bin/clang++-16
   install_qt_apt
@@ -324,6 +332,8 @@ debian11)
     libfcitx5config-dev \
     libfcitx5utils-dev \
     fcitx5-modules-dev \
+    fcitx-libs-dev \
+    libibus-1.0-dev \
     "${qt5_apt_packages[@]}"
   install_llvm18_debian11
   "${sudo_cmd[@]}" update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100 \
@@ -347,7 +357,9 @@ fedora43)
     libarchive-devel \
     pulseaudio-libs-devel \
     systemd-devel \
-    fcitx5-devel
+    fcitx5-devel \
+    fcitx-devel \
+    ibus-devel
   install_qt_dnf
   ;;
 opensuse-leap)
@@ -377,7 +389,9 @@ opensuse-leap)
     sccache \
     systemd-devel \
     zstd \
-    fcitx5-devel
+    fcitx5-devel \
+    fcitx-devel \
+    ibus-devel
   install_qt_zypper
   ;;
 archlinux)
@@ -387,6 +401,7 @@ archlinux)
     curl \
     fcitx5 \
     git \
+    ibus \
     libarchive \
     libpulse \
     mold \

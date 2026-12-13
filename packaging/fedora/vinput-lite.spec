@@ -1,15 +1,15 @@
 %global debug_package %{nil}
 
-Name:           fcitx5-vinput-lite
+Name:           vinput-lite
 Version:        @VINPUT_VERSION@
 Release:        1%{?dist}
-Summary:        Voice input addon for Fcitx5 (Lite build)
+Summary:        Voice input daemon, CLI, and GUI for Linux desktops (Lite build)
 License:        GPL-3.0-only
-URL:            https://github.com/fcitx5-vinput/fcitx5-vinput
-Source0:        %{url}/archive/v%{version}/fcitx5-vinput-%{version}.tar.gz
+URL:            https://github.com/vinput-universe/vinput
+Source0:        %{url}/archive/v%{version}/vinput-%{version}.tar.gz
 
-Provides:       fcitx5-vinput = %{version}-%{release}
-Conflicts:      fcitx5-vinput
+Provides:       vinput = %{version}-%{release}
+Conflicts:      vinput
 
 BuildRequires:  cmake >= 3.16
 BuildRequires:  ninja-build
@@ -17,8 +17,7 @@ BuildRequires:  clang
 BuildRequires:  mold
 BuildRequires:  pkgconfig
 BuildRequires:  gettext
-BuildRequires:  cmake(Fcitx5Core)
-BuildRequires:  cmake(Fcitx5Config)
+BuildRequires:  systemd-rpm-macros
 BuildRequires:  cmake(Qt6Core)
 BuildRequires:  cmake(Qt6Gui)
 BuildRequires:  cmake(Qt6Widgets)
@@ -29,24 +28,30 @@ BuildRequires:  pkgconfig(libarchive)
 BuildRequires:  pkgconfig(libpulse)
 BuildRequires:  pkgconfig(libsystemd)
 
-Requires:       fcitx5 >= 5.0.5
 Requires:       systemd
 Requires:       qt6-qtbase
 Recommends:     pulseaudio-daemon
 Recommends:     opus
 
 %description
-Voice input plugin for Fcitx5 with cloud ASR and LLM post-processing (Lite build).
+Core voice input daemon, CLI, and Qt configuration GUI with cloud ASR and LLM
+post-processing (Lite build, without local ASR). Pair with fcitx5-vinput,
+fcitx4-vinput, or ibus-vinput.
 
 %prep
-%autosetup -n fcitx5-vinput-%{version}
+%autosetup -n vinput-%{version}
 
 %build
 export CC=clang
 export CXX=clang++
 %cmake -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
+    -DVINPUT_BUILD_CORE=ON \
     -DVINPUT_ENABLE_LOCAL_ASR=OFF \
+    -DVINPUT_BUILD_FCITX5_ADDON=OFF \
+    -DVINPUT_BUILD_FCITX4_ADDON=OFF \
+    -DVINPUT_BUILD_IBUS_FRONTEND=OFF \
+    -DBUILD_TESTING=OFF \
     -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold \
     -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold \
     -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold \
@@ -58,13 +63,17 @@ export CXX=clang++
 %install
 %cmake_install
 
+%post
+%systemd_user_post vinput-daemon.service
+
+%preun
+%systemd_user_preun vinput-daemon.service
+
 %files
 %license LICENSE
 %{_bindir}/vinput
 %{_bindir}/vinput-daemon
 %{_bindir}/vinput-gui
-%{_libdir}/fcitx5/fcitx5-vinput.so
-%{_datadir}/fcitx5/addon/vinput.conf
 %{_datadir}/dbus-1/services/org.vinput.Daemon.service
 %{_datadir}/systemd/user/vinput-daemon.service
 %{_datadir}/locale/*/LC_MESSAGES/vinput.mo
@@ -76,8 +85,8 @@ export CXX=clang++
 %{_datadir}/bash-completion/completions/vinput
 %{_datadir}/zsh/site-functions/_vinput
 %{_datadir}/fish/vendor_completions.d/vinput.fish
-%{_prefix}/lib/udev/rules.d/70-fcitx5-vinput.rules
+%{_prefix}/lib/udev/rules.d/70-vinput.rules
 
 %changelog
-* Tue Mar 18 2026 xifan2333 <noreply@github.com> - 0.1.6-1
-- Initial RPM package
+* Sun Dec 13 2026 xifan2333 <noreply@github.com> - 3.0.0-1
+- Rename to vinput-lite core package for 3.0 multi-frontend split

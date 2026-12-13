@@ -9,7 +9,7 @@ fi
 output_path=$1
 version=$2
 repo_root=${3:-$(pwd)}
-archive_root="fcitx5-vinput-${version}"
+archive_root="vinput-${version}"
 
 mkdir -p "$(dirname "${output_path}")"
 

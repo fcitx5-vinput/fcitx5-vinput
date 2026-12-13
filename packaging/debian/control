@@ -1,4 +1,4 @@
-Source: fcitx5-vinput
+Source: vinput
 Section: utils
 Priority: optional
 Maintainer: xifan233 <xifan2333@gmail.com>
@@ -17,17 +17,43 @@ Build-Depends: debhelper-compat (= 13),
                libfcitx5config-dev,
                libfcitx5utils-dev,
                fcitx5-modules-dev,
+               fcitx-libs-dev,
+               libibus-1.0-dev,
                qt6-base-dev,
                qt6-tools-dev,
                qt6-tools-dev-tools
 Standards-Version: 4.6.2
-Homepage: https://github.com/fcitx5-vinput/fcitx5-vinput
+Homepage: https://github.com/vinput-universe/vinput
+
+Package: vinput
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Conflicts: vinput-lite
+Recommends: pulseaudio | pipewire-pulse, libopus0
+Description: Offline and cloud voice input daemon, CLI, and GUI
+ Core voice input daemon, CLI, and Qt configuration GUI powered by
+ sherpa-onnx for on-device speech recognition with optional LLM
+ post-processing via any OpenAI-compatible API. Install an input method
+ frontend package (fcitx5-vinput, fcitx4-vinput, or ibus-vinput) for
+ desktop IM integration.
 
 Package: fcitx5-vinput
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5 (>= 5.0.5)
-Recommends: pulseaudio | pipewire-pulse, libopus0
-Description: Offline voice input addon for Fcitx5
- Local offline voice input plugin for Fcitx5, powered by sherpa-onnx
- for on-device speech recognition with optional LLM post-processing
- via any OpenAI-compatible API.
+Depends: ${shlibs:Depends}, ${misc:Depends}, vinput (= ${binary:Version}), fcitx5 (>= 5.0.5)
+Description: Fcitx5 input method frontend for Vinput
+ Fcitx5 addon that connects to vinput-daemon over D-Bus for push-to-talk
+ voice dictation, voice commands, and scene selection.
+
+Package: fcitx4-vinput
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, vinput (= ${binary:Version}), fcitx
+Description: Fcitx4 input method frontend for Vinput
+ Fcitx4 global module addon that connects to vinput-daemon over D-Bus
+ for push-to-talk voice dictation and scene selection.
+
+Package: ibus-vinput
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, vinput (= ${binary:Version}), ibus
+Description: IBus input method frontend for Vinput
+ Lightweight IBus engine that connects to vinput-daemon over D-Bus for
+ push-to-talk voice dictation and scene selection.

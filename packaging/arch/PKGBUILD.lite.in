@@ -1,32 +1,40 @@
-pkgname=fcitx5-vinput-lite
+pkgname=vinput-lite
 pkgver=@VINPUT_PKGVER@
 pkgrel=@VINPUT_PKGREL@
-pkgdesc='Voice input addon for Fcitx5, built without local ASR'
+pkgdesc='Voice input daemon, CLI, and GUI for Linux desktops, built without local ASR'
 arch=('x86_64')
 url='@VINPUT_PKGURL@'
 license=('GPL-3.0-only')
 options=(!debug !lto)
-depends=('curl' 'fcitx5' 'libarchive' 'libpulse' 'qt6-base')
+depends=('curl' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
 optdepends=(
+    'fcitx5-vinput: Fcitx5 input method frontend'
+    'ibus-vinput: IBus input method frontend'
+    'fcitx4-vinput: Fcitx4 input method frontend (AUR)'
     'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
     'pulseaudio: standalone PulseAudio sound server'
     'opus: audio compression for cloud ASR providers'
 )
-makedepends=('clang' 'cmake' 'mold' 'ninja' 'pkgconf' 'qt6-tools')
-provides=('fcitx5-vinput')
-conflicts=('fcitx5-vinput')
+makedepends=('clang' 'cmake' 'mold' 'ninja' 'pkgconf' 'qt6-tools' 'systemd')
+provides=("vinput=${pkgver}-${pkgrel}")
+conflicts=('vinput')
 source=('@VINPUT_SOURCE_ARCHIVE@')
 sha256sums=('@VINPUT_SOURCE_SHA256@')
 
 build() {
-    local src_root="${srcdir}/fcitx5-vinput-${pkgver}"
+    local src_root="${srcdir}/vinput-${pkgver}"
     export CC=clang
     export CXX=clang++
 
-    cmake -S "${src_root}" -B "${srcdir}/build" \
+    cmake -S "${src_root}" -B "${srcdir}/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=None \
         -DCMAKE_INSTALL_PREFIX=/usr \
+        -DVINPUT_BUILD_CORE=ON \
         -DVINPUT_ENABLE_LOCAL_ASR=OFF \
+        -DVINPUT_BUILD_FCITX5_ADDON=OFF \
+        -DVINPUT_BUILD_FCITX4_ADDON=OFF \
+        -DVINPUT_BUILD_IBUS_FRONTEND=OFF \
+        -DBUILD_TESTING=OFF \
         -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold \
         -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold \
         -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold \
@@ -37,5 +45,5 @@ build() {
 }
 
 package() {
-    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build"
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component core
 }

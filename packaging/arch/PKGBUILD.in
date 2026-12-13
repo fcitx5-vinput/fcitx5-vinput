@@ -1,26 +1,19 @@
-pkgname=fcitx5-vinput
+pkgbase=vinput
+pkgname=('vinput' 'fcitx5-vinput' 'ibus-vinput')
 pkgver=@VINPUT_PKGVER@
 pkgrel=@VINPUT_PKGREL@
-pkgdesc='Offline voice input addon for Fcitx5 with optional OpenAI-compatible postprocess'
 arch=('x86_64')
 url='@VINPUT_PKGURL@'
 license=('GPL-3.0-only')
 options=(!debug !lto)
-depends=('curl' 'fcitx5' 'libarchive' 'libpulse' 'qt6-base')
-optdepends=(
-    'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
-    'pulseaudio: standalone PulseAudio sound server'
-    'opus: audio compression for cloud ASR providers'
-)
-makedepends=('clang' 'cmake' 'curl' 'mold' 'ninja' 'pkgconf' 'qt6-tools')
-provides=("${pkgname}")
+makedepends=('clang' 'cmake' 'curl' 'fcitx5' 'ibus' 'libarchive' 'libpulse' 'mold' 'ninja' 'pkgconf' 'qt6-base' 'qt6-tools' 'systemd')
 source=('@VINPUT_SOURCE_ARCHIVE@')
 sha256sums=('@VINPUT_SOURCE_SHA256@')
 
 _sherpa_onnx_ver=@SHERPA_ONNX_VERSION@
 
 build() {
-    local src_root="${srcdir}/${pkgname}-${pkgver}"
+    local src_root="${srcdir}/vinput-${pkgver}"
     export CC=clang
     export CXX=clang++
 
@@ -28,10 +21,16 @@ build() {
     bash "${src_root}/scripts/build-sherpa-onnx.sh" \
         "${_sherpa_onnx_ver}" "${srcdir}/sherpa-onnx-install"
 
-    cmake -S "${src_root}" -B "${srcdir}/build" \
+    cmake -S "${src_root}" -B "${srcdir}/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=None \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_PREFIX_PATH="${srcdir}/sherpa-onnx-install" \
+        -DVINPUT_BUILD_CORE=ON \
+        -DVINPUT_ENABLE_LOCAL_ASR=ON \
+        -DVINPUT_BUILD_FCITX5_ADDON=ON \
+        -DVINPUT_BUILD_FCITX4_ADDON=OFF \
+        -DVINPUT_BUILD_IBUS_FRONTEND=ON \
+        -DBUILD_TESTING=OFF \
         -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold \
         -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold \
         -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold \
@@ -41,6 +40,32 @@ build() {
     cmake --build "${srcdir}/build"
 }
 
-package() {
-    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build"
+package_vinput() {
+    pkgdesc='Offline and cloud voice input daemon, CLI, and GUI for Linux desktops'
+    depends=('curl' 'libarchive' 'libpulse' 'qt6-base' 'systemd-libs')
+    conflicts=('vinput-lite')
+    optdepends=(
+        'fcitx5-vinput: Fcitx5 input method frontend'
+        'ibus-vinput: IBus input method frontend'
+        'fcitx4-vinput: Fcitx4 input method frontend (AUR)'
+        'pipewire-pulse: PulseAudio compatibility layer for PipeWire desktops'
+        'pulseaudio: standalone PulseAudio sound server'
+        'opus: audio compression for cloud ASR providers'
+    )
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component core
+}
+
+package_fcitx5-vinput() {
+    pkgdesc='Fcitx5 input method frontend for Vinput'
+    depends=("vinput=${pkgver}-${pkgrel}" 'fcitx5' 'systemd-libs')
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component fcitx5
+}
+
+package_ibus-vinput() {
+    pkgdesc='IBus input method frontend for Vinput'
+    depends=("vinput=${pkgver}-${pkgrel}" 'ibus')
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component ibus
 }

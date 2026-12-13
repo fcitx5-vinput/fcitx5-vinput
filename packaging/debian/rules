@@ -16,13 +16,23 @@ override_dh_auto_configure:
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=/usr \
 		-DVINPUT_RUNTIME_MODE=bundled \
+		-DVINPUT_BUILD_CORE=ON \
+		-DVINPUT_BUILD_FCITX5_ADDON=ON \
+		-DVINPUT_BUILD_FCITX4_ADDON=ON \
+		-DVINPUT_BUILD_IBUS_FRONTEND=ON \
+		-DBUILD_TESTING=OFF \
 		-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold \
 		-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold \
 		-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold
 
+override_dh_auto_install:
+	DESTDIR=$(CURDIR)/debian/vinput cmake --install obj-* --component core
+	DESTDIR=$(CURDIR)/debian/fcitx5-vinput cmake --install obj-* --component fcitx5
+	DESTDIR=$(CURDIR)/debian/fcitx4-vinput cmake --install obj-* --component fcitx4
+	DESTDIR=$(CURDIR)/debian/ibus-vinput cmake --install obj-* --component ibus
+
 override_dh_auto_test:
-	# The project currently does not define any CTest/Ninja test target.
-	# Let Launchpad finish the package build instead of invoking a missing target.
+	# The project currently does not define any CTest/Ninja test target in PPA builds.
 	:
 
 override_dh_dwz:

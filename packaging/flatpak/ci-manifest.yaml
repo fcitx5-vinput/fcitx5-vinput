@@ -27,7 +27,7 @@ modules:
       - type: archive
         url: https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-linux-x64-shared-no-tts.tar.bz2
         sha256: c16987540bc90cd10bab271023b2dcfb0864892b5af74cb1c9a9c7f1c4efe3af
-  - name: fcitx5-vinput
+  - name: vinput
     buildsystem: cmake-ninja
     build-options:
       env:

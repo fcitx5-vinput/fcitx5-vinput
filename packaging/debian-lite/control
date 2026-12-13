@@ -1,4 +1,4 @@
-Source: fcitx5-vinput-lite
+Source: vinput-lite
 Section: utils
 Priority: optional
 Maintainer: xifan233 <xifan2333@gmail.com>
@@ -13,22 +13,20 @@ Build-Depends: debhelper-compat (= 13),
                libarchive-dev,
                libpulse-dev,
                libsystemd-dev,
-               libfcitx5core-dev,
-               libfcitx5config-dev,
-               libfcitx5utils-dev,
-               fcitx5-modules-dev,
                qt6-base-dev,
                qt6-tools-dev,
                qt6-tools-dev-tools
 Standards-Version: 4.6.2
-Homepage: https://github.com/fcitx5-vinput/fcitx5-vinput
+Homepage: https://github.com/vinput-universe/vinput
 
-Package: fcitx5-vinput-lite
+Package: vinput-lite
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5 (>= 5.0.5)
-Provides: fcitx5-vinput (= ${binary:Version})
-Conflicts: fcitx5-vinput
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Provides: vinput (= ${binary:Version})
+Conflicts: vinput
 Recommends: pulseaudio | pipewire-pulse, libopus0
-Description: Voice input addon for Fcitx5 (Lite build)
- Lightweight cloud voice input plugin for Fcitx5 with cloud ASR
- providers and LLM post-processing, built without local ASR runtimes.
+Description: Voice input daemon, CLI, and GUI (Lite build)
+ Lightweight cloud voice input daemon, CLI, and Qt configuration GUI
+ with cloud ASR providers and LLM post-processing, built without local
+ ASR runtimes. Pair with any frontend package (fcitx5-vinput,
+ fcitx4-vinput, or ibus-vinput).

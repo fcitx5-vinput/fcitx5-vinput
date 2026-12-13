@@ -12,10 +12,18 @@ override_dh_auto_configure:
 	dh_auto_configure -- -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DVINPUT_BUILD_CORE=ON \
 		-DVINPUT_ENABLE_LOCAL_ASR=OFF \
+		-DVINPUT_BUILD_FCITX5_ADDON=OFF \
+		-DVINPUT_BUILD_FCITX4_ADDON=OFF \
+		-DVINPUT_BUILD_IBUS_FRONTEND=OFF \
+		-DBUILD_TESTING=OFF \
 		-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold \
 		-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold \
 		-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold
+
+override_dh_auto_install:
+	DESTDIR=$(CURDIR)/debian/vinput-lite cmake --install obj-* --component core
 
 override_dh_auto_test:
 	:
