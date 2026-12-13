@@ -276,6 +276,7 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
+        shell: bash
         run: |
           if [[ "${{ matrix.distro }}" == "ubuntu24.04" ]]; then
             ./scripts/ci-install-build-deps.sh ubuntu24.04 --all-frontends
@@ -460,7 +461,7 @@ jobs:
             packaging/fedora/vinput.spec \
             > "${HOME}/rpmbuild/SPECS/vinput.spec"
 
-          # Build Full RPMs (vinput + fcitx5-vinput + fcitx4-vinput + ibus-vinput)
+          # Build Full RPMs (vinput + fcitx5-vinput + ibus-vinput)
           rpmbuild -bb "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
@@ -528,7 +529,7 @@ jobs:
             packaging/opensuse/vinput.spec \
             > "${HOME}/rpmbuild/SPECS/vinput.spec"
 
-          # Build Full RPMs (vinput + fcitx5-vinput + fcitx4-vinput + ibus-vinput)
+          # Build Full RPMs (vinput + fcitx5-vinput + ibus-vinput)
           rpmbuild -bb "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 

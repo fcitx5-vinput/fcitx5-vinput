@@ -45,7 +45,6 @@ BuildRequires:  lapack-devel
 BuildRequires:  openblas-common-devel
 %if %{with local_asr}
 BuildRequires:  fcitx5-devel
-BuildRequires:  fcitx-devel
 BuildRequires:  ibus-devel
 %endif
 
@@ -56,8 +55,8 @@ Recommends:     libopus0
 %description
 Core voice input daemon, CLI, and Qt configuration GUI for Linux desktops with
 local and cloud ASR, and LLM post-processing via OpenAI-compatible APIs.
-Install a frontend subpackage (fcitx5-vinput, fcitx4-vinput, or ibus-vinput)
-for desktop input method integration.
+Install a frontend subpackage (fcitx5-vinput or ibus-vinput) for desktop input
+method integration.
 
 %if %{with local_asr}
 %package -n fcitx5-vinput
@@ -68,15 +67,6 @@ Requires:       fcitx5 >= 5.0.5
 %description -n fcitx5-vinput
 Fcitx5 addon that connects to vinput-daemon over D-Bus for push-to-talk
 voice dictation, voice commands, and scene selection.
-
-%package -n fcitx4-vinput
-Summary:        Fcitx4 input method frontend for Vinput
-Requires:       vinput = %{version}-%{release}
-Requires:       fcitx
-
-%description -n fcitx4-vinput
-Fcitx4 global module addon that connects to vinput-daemon over D-Bus
-for push-to-talk voice dictation and scene selection.
 
 %package -n ibus-vinput
 Summary:        IBus input method frontend for Vinput
@@ -105,7 +95,7 @@ cmake -S . -B build -G Ninja \
     -DVINPUT_BUILD_CORE=ON \
     -DVINPUT_ENABLE_LOCAL_ASR=ON \
     -DVINPUT_BUILD_FCITX5_ADDON=ON \
-    -DVINPUT_BUILD_FCITX4_ADDON=ON \
+    -DVINPUT_BUILD_FCITX4_ADDON=OFF \
     -DVINPUT_BUILD_IBUS_FRONTEND=ON \
     -DBUILD_TESTING=OFF \
     -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold \
@@ -170,11 +160,6 @@ DESTDIR=%{buildroot} cmake --install build --prefix %{_prefix} --verbose
 %license LICENSE
 %{_libdir}/fcitx5/fcitx5-vinput.so
 %{_datadir}/fcitx5/addon/vinput.conf
-
-%files -n fcitx4-vinput
-%license LICENSE
-%{_libdir}/fcitx/fcitx-vinput.so
-%{_datadir}/fcitx/addon/fcitx-vinput.conf
 
 %files -n ibus-vinput
 %license LICENSE

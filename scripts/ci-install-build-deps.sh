@@ -358,7 +358,6 @@ fedora43)
     pulseaudio-libs-devel \
     systemd-devel \
     fcitx5-devel \
-    fcitx-devel \
     ibus-devel
   install_qt_dnf
   ;;
@@ -390,7 +389,6 @@ opensuse-leap)
     systemd-devel \
     zstd \
     fcitx5-devel \
-    fcitx-devel \
     ibus-devel
   install_qt_zypper
   ;;

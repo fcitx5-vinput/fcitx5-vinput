@@ -35,8 +35,8 @@ Recommends:     opus
 
 %description
 Core voice input daemon, CLI, and Qt configuration GUI with cloud ASR and LLM
-post-processing (Lite build, without local ASR). Pair with fcitx5-vinput,
-fcitx4-vinput, or ibus-vinput.
+post-processing (Lite build, without local ASR). Pair with fcitx5-vinput or
+ibus-vinput.
 
 %prep
 %autosetup -n vinput-%{version}
