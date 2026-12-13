@@ -9,10 +9,9 @@
 #include <fcitx-utils/log.h>
 #include <fcitx/inputcontext.h>
 #include <filesystem>
-#include <fstream>
 #include <glaze/json/json_t.hpp>
-#include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -101,32 +100,41 @@ void WarnMissingPermissions() {
   }
 }
 
-bool IsServiceUnitInstallNeeded(const std::filesystem::path& dest) {
+std::optional<std::string> RenderExpectedServiceUnit() {
+  const auto src = vinput::path::DaemonServiceUnitTemplatePath();
+  auto raw = vinput::file::ReadTextFile(src);
+  if (!raw) {
+    FCITX_LOG(Error) << "vinput: failed to read service template at " << src << ": " << raw.error();
+    return std::nullopt;
+  }
+  return vinput::sandbox::RewriteServiceUnit(*raw);
+}
+
+bool IsServiceUnitUpdateNeeded(const std::filesystem::path& dest, std::string_view expected) {
   if (dest.empty()) {
     return false;
   }
 
-  std::error_code ec_exists;
-  const bool destExists = std::filesystem::exists(dest, ec_exists);
-  if (ec_exists) {
-    FCITX_LOG(Error) << "vinput: failed to check existence of " << dest << ": "
-                     << ec_exists.message();
+  std::error_code ec;
+  const bool dest_exists = std::filesystem::exists(dest, ec);
+  if (ec) {
+    FCITX_LOG(Error) << "vinput: failed to check existence of " << dest << ": " << ec.message();
     return false;
   }
-  return !destExists;
+  if (!dest_exists) {
+    return true;
+  }
+
+  auto current = vinput::file::ReadTextFile(dest);
+  if (!current) {
+    FCITX_LOG(Warn) << "vinput: failed to read existing service unit " << dest << ": "
+                    << current.error();
+    return true;
+  }
+  return *current != expected;
 }
 
-bool WriteServiceUnit(const std::filesystem::path& dest) {
-  const auto src = vinput::path::DaemonServiceUnitTemplatePath();
-  std::ifstream src_f(src);
-  if (!src_f) {
-    FCITX_LOG(Error) << "vinput: service file not found at " << src;
-    return false;
-  }
-
-  std::string content((std::istreambuf_iterator<char>(src_f)), {});
-  content = vinput::sandbox::RewriteServiceUnit(content);
-
+bool WriteServiceUnit(const std::filesystem::path& dest, std::string_view content) {
   std::string file_error;
   if (!vinput::file::EnsureParentDirectory(dest, &file_error)) {
     FCITX_LOG(Error) << "vinput: failed to prepare systemd user dir: " << file_error;
@@ -156,7 +164,7 @@ void ReloadSystemdDaemon() {
   }
 }
 
-// Auto-install systemd service when running inside a sandbox.
+// Auto-install or refresh systemd service when running inside a sandbox.
 void ensureDaemonServiceInstalled() {
   if (!vinput::sandbox::IsInSandbox()) {
     return;
@@ -165,11 +173,12 @@ void ensureDaemonServiceInstalled() {
   WarnMissingPermissions();
 
   const std::filesystem::path dest = vinput::path::DaemonServiceUnitInstallPath();
-  if (!IsServiceUnitInstallNeeded(dest)) {
+  const auto expected = RenderExpectedServiceUnit();
+  if (!expected || !IsServiceUnitUpdateNeeded(dest, *expected)) {
     return;
   }
 
-  if (WriteServiceUnit(dest)) {
+  if (WriteServiceUnit(dest, *expected)) {
     ReloadSystemdDaemon();
   }
 }
