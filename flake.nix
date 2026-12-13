@@ -1,5 +1,5 @@
 {
-  description = "Offline and cloud voice input for Linux desktops (Fcitx5, Fcitx4, IBus)";
+  description = "Offline and cloud voice input for Linux desktops (Fcitx5, IBus)";
 
   nixConfig = {
     extra-substituters = [ "https://fcitx5-vinput.cachix.org" ];
@@ -45,40 +45,32 @@
             pkgs.systemdLibs
           ];
 
-          commonMeta = {
-            homepage = "https://github.com/vinput-universe/vinput";
-            license = lib.licenses.gpl3Only;
-            platforms = systems;
-          };
-
-          commonCompilerFlags = [
-            "-DCMAKE_BUILD_TYPE=Release"
-            "-DCMAKE_C_COMPILER=clang"
-            "-DCMAKE_CXX_COMPILER=clang++"
-            "-DCMAKE_LINKER=mold"
-            "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold"
-            "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold"
-            "-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold"
-          ];
-
-          makeCorePackage =
+          makeVinputPackage =
             {
               pname,
+              frontend,
               enableLocalAsr,
+              description,
             }:
+            let
+              isFcitx5 = frontend == "fcitx5";
+              isIbus = frontend == "ibus";
+            in
             pkgs.stdenv.mkDerivation {
               inherit pname version;
               src = self;
 
-              nativeBuildInputs = with pkgs; [
-                cmake
-                pkg-config
-                gettext
-                makeBinaryWrapper
-                qt6.qttools
-                qt6.wrapQtAppsHook
-                autoPatchelfHook
-              ];
+              nativeBuildInputs =
+                (with pkgs; [
+                  cmake
+                  pkg-config
+                  gettext
+                  makeBinaryWrapper
+                  qt6.qttools
+                  qt6.wrapQtAppsHook
+                  autoPatchelfHook
+                ])
+                ++ lib.optionals isFcitx5 [ pkgs.fcitx5 ];
 
               buildInputs =
                 (with pkgs; [
@@ -91,21 +83,33 @@
                   clang
                   mold
                 ])
+                ++ lib.optionals isFcitx5 [ pkgs.fcitx5 ]
+                ++ lib.optionals isIbus [
+                  pkgs.ibus
+                  pkgs.glib
+                ]
                 ++ lib.optionals enableLocalAsr [
                   pkgs.onnxruntime
                   sherpa-deps.sherpa-onnx
                 ];
 
-              cmakeFlags = commonCompilerFlags ++ [
+              cmakeFlags = [
+                "-DCMAKE_BUILD_TYPE=Release"
                 "-DVINPUT_BUILD_CORE=ON"
                 "-DVINPUT_ENABLE_LOCAL_ASR=${if enableLocalAsr then "ON" else "OFF"}"
-                "-DVINPUT_BUILD_FCITX5_ADDON=OFF"
+                "-DVINPUT_BUILD_FCITX5_ADDON=${if isFcitx5 then "ON" else "OFF"}"
                 "-DVINPUT_BUILD_FCITX4_ADDON=OFF"
-                "-DVINPUT_BUILD_IBUS_FRONTEND=OFF"
+                "-DVINPUT_BUILD_IBUS_FRONTEND=${if isIbus then "ON" else "OFF"}"
                 "-DBUILD_TESTING=OFF"
                 # pkg-config udevdir resolves to a read-only systemd store path here;
                 # the UDEV_RULES_DIR override (issue #684) redirects into this output.
                 "-DUDEV_RULES_DIR=${builtins.placeholder "out"}/lib/udev/rules.d"
+                "-DCMAKE_C_COMPILER=clang"
+                "-DCMAKE_CXX_COMPILER=clang++"
+                "-DCMAKE_LINKER=mold"
+                "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold"
+                "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold"
+                "-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold"
               ];
 
               postInstall = ''
@@ -123,97 +127,42 @@
                 done
               '';
 
-              meta = commonMeta // {
-                description =
-                  if enableLocalAsr then
-                    "Vinput core daemon, CLI, and GUI with local and cloud ASR"
-                  else
-                    "Vinput core daemon, CLI, and GUI, built without local ASR";
-                mainProgram = "vinput";
-              };
-            };
-
-          makeFrontendPackage =
-            {
-              pname,
-              description,
-              extraNativeBuildInputs ? [ ],
-              extraBuildInputs,
-              frontendFlags,
-            }:
-            pkgs.stdenv.mkDerivation {
-              inherit pname version;
-              src = self;
-
-              nativeBuildInputs =
-                (with pkgs; [
-                  cmake
-                  pkg-config
-                  gettext
-                  autoPatchelfHook
-                ])
-                ++ extraNativeBuildInputs;
-
-              buildInputs =
-                (with pkgs; [
-                  clang
-                  mold
-                ])
-                ++ extraBuildInputs;
-
-              cmakeFlags =
-                commonCompilerFlags
-                ++ [
-                  "-DVINPUT_BUILD_CORE=OFF"
-                  "-DVINPUT_BUILD_GUI=OFF"
-                  "-DVINPUT_ENABLE_LOCAL_ASR=OFF"
-                  "-DBUILD_TESTING=OFF"
-                ]
-                ++ frontendFlags;
-
-              meta = commonMeta // {
+              meta = {
                 inherit description;
+                homepage = "https://github.com/vinput-universe/vinput";
+                license = lib.licenses.gpl3Only;
+                platforms = systems;
+                mainProgram = "vinput";
               };
             };
         in
         {
-          vinput = makeCorePackage {
-            pname = "vinput";
-            enableLocalAsr = true;
-          };
-
-          vinput-lite = makeCorePackage {
-            pname = "vinput-lite";
-            enableLocalAsr = false;
-          };
-
-          fcitx5-vinput = makeFrontendPackage {
+          fcitx5-vinput = makeVinputPackage {
             pname = "fcitx5-vinput";
-            description = "Fcitx5 input method frontend for Vinput";
-            extraNativeBuildInputs = [ pkgs.fcitx5 ];
-            extraBuildInputs = with pkgs; [
-              fcitx5
-              systemdLibs
-            ];
-            frontendFlags = [
-              "-DVINPUT_BUILD_FCITX5_ADDON=ON"
-              "-DVINPUT_BUILD_FCITX4_ADDON=OFF"
-              "-DVINPUT_BUILD_IBUS_FRONTEND=OFF"
-            ];
+            frontend = "fcitx5";
+            enableLocalAsr = true;
+            description = "Voice input for Fcitx5 with local and cloud ASR";
           };
 
-          ibus-vinput = makeFrontendPackage {
+          fcitx5-vinput-lite = makeVinputPackage {
+            pname = "fcitx5-vinput-lite";
+            frontend = "fcitx5";
+            enableLocalAsr = false;
+            description = "Voice input for Fcitx5, built without local ASR";
+          };
+
+          ibus-vinput = makeVinputPackage {
             pname = "ibus-vinput";
-            description = "IBus input method frontend for Vinput";
-            extraBuildInputs = with pkgs; [
-              ibus
-              glib
-            ];
-            frontendFlags = [
-              "-DVINPUT_BUILD_FCITX5_ADDON=OFF"
-              "-DVINPUT_BUILD_FCITX4_ADDON=OFF"
-              "-DVINPUT_BUILD_IBUS_FRONTEND=ON"
-            ];
+            frontend = "ibus";
+            enableLocalAsr = true;
+            description = "Voice input for IBus with local and cloud ASR";
+          };
+
+          ibus-vinput-lite = makeVinputPackage {
+            pname = "ibus-vinput-lite";
+            frontend = "ibus";
+            enableLocalAsr = false;
+            description = "Voice input for IBus, built without local ASR";
           };
         }
       );
