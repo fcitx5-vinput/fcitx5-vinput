@@ -72,7 +72,7 @@ jobs:
 
           echo "package_version=${version}" >> "${GITHUB_OUTPUT}"
           echo "package_release=1" >> "${GITHUB_OUTPUT}"
-          echo "source_archive=fcitx5-vinput-${version}.tar.gz" >> "${GITHUB_OUTPUT}"
+          echo "source_archive=vinput-${version}.tar.gz" >> "${GITHUB_OUTPUT}"
 
       - name: Create source archive
         shell: bash
@@ -123,21 +123,21 @@ jobs:
           sed \
             -e "s/@VINPUT_VERSION@/${version}/g" \
             -e "s/@SHERPA_ONNX_VERSION@/${SHERPA_ONNX_VERSION}/g" \
-            packaging/fedora/fcitx5-vinput.spec \
-            > "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec"
+            packaging/fedora/vinput.spec \
+            > "${HOME}/rpmbuild/SPECS/vinput.spec"
 
           sed \
             -e "s/@VINPUT_VERSION@/${version}/g" \
-            packaging/fedora/fcitx5-vinput-lite.spec \
-            > "${HOME}/rpmbuild/SPECS/fcitx5-vinput-lite.spec"
+            packaging/fedora/vinput-lite.spec \
+            > "${HOME}/rpmbuild/SPECS/vinput-lite.spec"
 
           if [[ "${{ inputs.variant }}" == "all" || "${{ inputs.variant }}" == "full" ]]; then
-            rpmbuild -bs "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec" \
+            rpmbuild -bs "${HOME}/rpmbuild/SPECS/vinput.spec" \
               --define "_topdir $HOME/rpmbuild"
           fi
 
           if [[ "${{ inputs.variant }}" == "all" || "${{ inputs.variant }}" == "lite" ]]; then
-            rpmbuild -bs "${HOME}/rpmbuild/SPECS/fcitx5-vinput-lite.spec" \
+            rpmbuild -bs "${HOME}/rpmbuild/SPECS/vinput-lite.spec" \
               --define "_topdir $HOME/rpmbuild"
           fi
 
@@ -173,7 +173,7 @@ jobs:
 
       - name: Install build tools
         run: |
-          ./scripts/ci-install-build-deps.sh ubuntu24.04
+          ./scripts/ci-install-build-deps.sh ubuntu24.04 --all-frontends
           sudo apt-get install -y devscripts debhelper dput gnupg
 
       - name: Import GPG key
@@ -189,10 +189,10 @@ jobs:
         run: |
           version="${{ needs.source_archive.outputs.package_version }}"
           ppa_revision="${PPA_REVISION}"
-          pkg="fcitx5-vinput_${version}-1ppa${ppa_revision}~noble1"
+          pkg="vinput_${version}-1ppa${ppa_revision}~noble1"
           runtime_dir="${GITHUB_WORKSPACE}/runtime"
-          orig_tar="fcitx5-vinput_${version}.orig.tar.gz"
-          orig_runtime_tar="fcitx5-vinput_${version}.orig-runtime.tar.gz"
+          orig_tar="vinput_${version}.orig.tar.gz"
+          orig_runtime_tar="vinput_${version}.orig-runtime.tar.gz"
           launchpad_files_base="https://launchpad.net/~xifan233/+archive/ubuntu/ppa/+files"
 
           if curl -fsSL -o "${orig_tar}" \
@@ -217,9 +217,9 @@ jobs:
             tar -C "${GITHUB_WORKSPACE}" -czf "${orig_runtime_tar}" runtime
           fi
 
-          cd "fcitx5-vinput-${version}"
+          cd "vinput-${version}"
           cp -r packaging/debian debian
-          dch --create --package fcitx5-vinput \
+          dch --create --package vinput \
             --newversion "${version}-1ppa${ppa_revision}~noble1" \
             --distribution noble \
             "Release ${version}"
@@ -238,18 +238,18 @@ jobs:
         run: |
           version="${{ needs.source_archive.outputs.package_version }}"
           ppa_revision="${PPA_REVISION}"
-          pkg="fcitx5-vinput-lite_${version}-1ppa${ppa_revision}~noble1"
-          orig_tar="fcitx5-vinput-lite_${version}.orig.tar.gz"
+          pkg="vinput-lite_${version}-1ppa${ppa_revision}~noble1"
+          orig_tar="vinput-lite_${version}.orig.tar.gz"
 
-          rm -rf "fcitx5-vinput-${version}" "fcitx5-vinput-lite-${version}"
+          rm -rf "vinput-${version}" "vinput-lite-${version}"
           tar -xf "dist/${{ needs.source_archive.outputs.source_archive }}"
-          mv "fcitx5-vinput-${version}" "fcitx5-vinput-lite-${version}"
+          mv "vinput-${version}" "vinput-lite-${version}"
           cp "dist/${{ needs.source_archive.outputs.source_archive }}" "${orig_tar}"
 
-          cd "fcitx5-vinput-lite-${version}"
+          cd "vinput-lite-${version}"
           rm -rf debian
           cp -r packaging/debian-lite debian
-          dch --create --package fcitx5-vinput-lite \
+          dch --create --package vinput-lite \
             --newversion "${version}-1ppa${ppa_revision}~noble1" \
             --distribution noble \
             "Release ${version} (Lite build)"

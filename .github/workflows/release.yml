@@ -147,7 +147,7 @@ jobs:
           {
             echo "package_version=${version}"
             echo "package_release=1"
-            echo "source_archive=fcitx5-vinput-${version}.tar.gz"
+            echo "source_archive=vinput-${version}.tar.gz"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Verify VERSION matches release tag
@@ -189,7 +189,7 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
-        run: ./scripts/ci-install-build-deps.sh ubuntu24.04
+        run: ./scripts/ci-install-build-deps.sh ubuntu24.04 --all-frontends
 
       - uses: actions/download-artifact@v8
         with:
@@ -204,8 +204,8 @@ jobs:
         if: matrix.enable_local_asr == 'ON'
         run: |
           prefix="${RUNNER_TEMP}/sherpa-onnx-install"
-          source "fcitx5-vinput-${{ needs.source_archive.outputs.package_version }}/scripts/sherpa-onnx-vars.sh"
-          bash "fcitx5-vinput-${{ needs.source_archive.outputs.package_version }}/scripts/build-sherpa-onnx.sh" \
+          source "vinput-${{ needs.source_archive.outputs.package_version }}/scripts/sherpa-onnx-vars.sh"
+          bash "vinput-${{ needs.source_archive.outputs.package_version }}/scripts/build-sherpa-onnx.sh" \
             "${SHERPA_ONNX_VERSION}" "${prefix}"
           echo "VINPUT_CMAKE_PREFIX_PATH=${prefix}" >> "${GITHUB_ENV}"
 
@@ -218,9 +218,14 @@ jobs:
 
       - name: Configure
         run: |
-          cd "fcitx5-vinput-${{ needs.source_archive.outputs.package_version }}"
+          cd "vinput-${{ needs.source_archive.outputs.package_version }}"
           cmake --preset ci-clang-mold \
+            -DVINPUT_BUILD_CORE=ON \
             -DVINPUT_ENABLE_LOCAL_ASR=${{ matrix.enable_local_asr }} \
+            -DVINPUT_BUILD_FCITX5_ADDON=ON \
+            -DVINPUT_BUILD_FCITX4_ADDON=ON \
+            -DVINPUT_BUILD_IBUS_FRONTEND=ON \
+            -DBUILD_TESTING=OFF \
             -DVINPUT_PROJECT_VERSION="${{ needs.source_archive.outputs.package_version }}" \
             -DVINPUT_PACKAGE_RELEASE="${{ needs.source_archive.outputs.package_release }}" \
             -DVINPUT_PACKAGE_HOMEPAGE_URL="${{ github.server_url }}/${{ github.repository }}" \
@@ -231,7 +236,7 @@ jobs:
           if command -v sccache >/dev/null 2>&1; then
             sccache --start-server 2>/dev/null || true
           fi
-          cd "fcitx5-vinput-${{ needs.source_archive.outputs.package_version }}"
+          cd "vinput-${{ needs.source_archive.outputs.package_version }}"
           cmake --build --preset ci-clang-mold
 
       - name: Package tarball
@@ -241,8 +246,8 @@ jobs:
           release="${{ needs.source_archive.outputs.package_release }}"
           mode="${{ matrix.mode }}"
           stage_root="${RUNNER_TEMP}/stage"
-          archive_root="fcitx5-vinput_${version}-${release}_linux_${{ matrix.arch }}_${mode}"
-          build_root="${GITHUB_WORKSPACE}/fcitx5-vinput-${version}/build"
+          archive_root="vinput_${version}-${release}_linux_${{ matrix.arch }}_${mode}"
+          build_root="${GITHUB_WORKSPACE}/vinput-${version}/build"
 
           rm -rf "${stage_root}" dist/release
           mkdir -p "${stage_root}" dist/release
@@ -253,7 +258,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: release-tarball-${{ matrix.mode }}-${{ matrix.arch }}
-          path: dist/fcitx5-vinput_*_linux_${{ matrix.arch }}_${{ matrix.mode }}.tar.gz
+          path: dist/vinput_*_linux_${{ matrix.arch }}_${{ matrix.mode }}.tar.gz
           if-no-files-found: error
 
   build-deb:
@@ -271,7 +276,12 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
-        run: ./scripts/ci-install-build-deps.sh ${{ matrix.distro }}
+        run: |
+          if [[ "${{ matrix.distro }}" == "ubuntu24.04" ]]; then
+            ./scripts/ci-install-build-deps.sh ubuntu24.04 --all-frontends
+          else
+            ./scripts/ci-install-build-deps.sh ${{ matrix.distro }}
+          fi
 
       - uses: actions/download-artifact@v8
         with:
@@ -286,7 +296,7 @@ jobs:
         if: matrix.enable_local_asr == 'ON'
         run: |
           prefix="${GITHUB_WORKSPACE}/runtime"
-          bash "fcitx5-vinput-${{ needs.source_archive.outputs.package_version }}/scripts/build-sherpa-onnx.sh" \
+          bash "vinput-${{ needs.source_archive.outputs.package_version }}/scripts/build-sherpa-onnx.sh" \
             "" "${prefix}"
 
       - uses: actions/cache@v6
@@ -297,60 +307,74 @@ jobs:
           restore-keys: |
             sccache-release-deb-${{ matrix.distro }}-${{ matrix.arch }}-${{ matrix.mode }}-
 
-      - name: Build Debian package
+      - name: Build Debian packages
         shell: bash
         run: |
           if command -v sccache >/dev/null 2>&1; then
             sccache --start-server 2>/dev/null || true
           fi
-          cd "fcitx5-vinput-${{ needs.source_archive.outputs.package_version }}"
+          version="${{ needs.source_archive.outputs.package_version }}"
+          release="${{ needs.source_archive.outputs.package_release }}"
+          distro="${{ matrix.distro }}"
+          arch="${{ matrix.arch }}"
+          cd "vinput-${version}"
           prefix_args=()
+          frontend_flag="OFF"
           if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
             prefix_args+=(-DCMAKE_PREFIX_PATH="${GITHUB_WORKSPACE}/runtime")
+            frontend_flag="ON"
           fi
-          if [[ "${{ matrix.distro }}" == "debian11" ]]; then
+          common_cmake_args=(
+            -DVINPUT_BUILD_CORE=ON
+            -DVINPUT_ENABLE_LOCAL_ASR=${{ matrix.enable_local_asr }}
+            -DVINPUT_BUILD_FCITX5_ADDON="${frontend_flag}"
+            -DVINPUT_BUILD_FCITX4_ADDON="${frontend_flag}"
+            -DVINPUT_BUILD_IBUS_FRONTEND="${frontend_flag}"
+            -DBUILD_TESTING=OFF
+            "${prefix_args[@]}"
+            -DVINPUT_PROJECT_VERSION="${version}"
+            -DVINPUT_PACKAGE_RELEASE="${release}"
+            -DVINPUT_PACKAGE_CONTACT="${{ github.repository_owner }} <noreply@github.com>"
+            -DVINPUT_PACKAGE_HOMEPAGE_URL="${{ github.server_url }}/${{ github.repository }}"
+          )
+          if [[ "${distro}" == "debian11" ]]; then
             CC=clang-18 CXX=clang++-18 cmake -S . -B build -G Ninja \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_INSTALL_PREFIX=/usr \
               -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld \
               -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld \
               -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld \
-              -DVINPUT_ENABLE_LOCAL_ASR=${{ matrix.enable_local_asr }} \
-              "${prefix_args[@]}" \
-              -DVINPUT_PROJECT_VERSION="${{ needs.source_archive.outputs.package_version }}" \
-              -DVINPUT_PACKAGE_RELEASE="${{ needs.source_archive.outputs.package_release }}" \
-              -DVINPUT_PACKAGE_CONTACT="${{ github.repository_owner }} <noreply@github.com>" \
-              -DVINPUT_PACKAGE_HOMEPAGE_URL="${{ github.server_url }}/${{ github.repository }}"
+              "${common_cmake_args[@]}"
             cmake --build build
           else
-            cmake --preset ci-clang-mold \
-              -DVINPUT_ENABLE_LOCAL_ASR=${{ matrix.enable_local_asr }} \
-              "${prefix_args[@]}" \
-              -DVINPUT_PROJECT_VERSION="${{ needs.source_archive.outputs.package_version }}" \
-              -DVINPUT_PACKAGE_RELEASE="${{ needs.source_archive.outputs.package_release }}" \
-              -DVINPUT_PACKAGE_CONTACT="${{ github.repository_owner }} <noreply@github.com>" \
-              -DVINPUT_PACKAGE_HOMEPAGE_URL="${{ github.server_url }}/${{ github.repository }}"
+            cmake --preset ci-clang-mold "${common_cmake_args[@]}"
             cmake --build --preset ci-clang-mold
           fi
           cpack --config build/CPackConfig.cmake -G DEB -B "${GITHUB_WORKSPACE}/dist"
 
           if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
-            mv \
-              "${GITHUB_WORKSPACE}/dist/fcitx5-vinput_${{ needs.source_archive.outputs.package_version }}-1_${{ matrix.arch }}.deb" \
-              "${GITHUB_WORKSPACE}/dist/fcitx5-vinput_${{ needs.source_archive.outputs.package_version }}-1_${{ matrix.distro }}_${{ matrix.arch }}.deb"
+            for pkg in vinput fcitx5-vinput fcitx4-vinput ibus-vinput; do
+              mv \
+                "${GITHUB_WORKSPACE}/dist/${pkg}_${version}-${release}_${arch}.deb" \
+                "${GITHUB_WORKSPACE}/dist/${pkg}_${version}-${release}_${distro}_${arch}.deb"
+            done
           else
             mv \
-              "${GITHUB_WORKSPACE}/dist/fcitx5-vinput-lite_${{ needs.source_archive.outputs.package_version }}-1_${{ matrix.arch }}.deb" \
-              "${GITHUB_WORKSPACE}/dist/fcitx5-vinput-lite_${{ needs.source_archive.outputs.package_version }}-1_${{ matrix.distro }}_${{ matrix.arch }}.deb"
+              "${GITHUB_WORKSPACE}/dist/vinput-lite_${version}-${release}_${arch}.deb" \
+              "${GITHUB_WORKSPACE}/dist/vinput-lite_${version}-${release}_${distro}_${arch}.deb"
           fi
 
       - name: Verify Debian package ABI & dependencies
         shell: bash
         run: |
+          version="${{ needs.source_archive.outputs.package_version }}"
+          release="${{ needs.source_archive.outputs.package_release }}"
+          distro="${{ matrix.distro }}"
+          arch="${{ matrix.arch }}"
           if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
-            deb_file="${GITHUB_WORKSPACE}/dist/fcitx5-vinput_${{ needs.source_archive.outputs.package_version }}-1_${{ matrix.distro }}_${{ matrix.arch }}.deb"
+            deb_file="${GITHUB_WORKSPACE}/dist/vinput_${version}-${release}_${distro}_${arch}.deb"
           else
-            deb_file="${GITHUB_WORKSPACE}/dist/fcitx5-vinput-lite_${{ needs.source_archive.outputs.package_version }}-1_${{ matrix.distro }}_${{ matrix.arch }}.deb"
+            deb_file="${GITHUB_WORKSPACE}/dist/vinput-lite_${version}-${release}_${distro}_${arch}.deb"
           fi
           abi_args=(
             --require-bin vinput-gui
@@ -361,7 +385,7 @@ jobs:
             --forbid-needed 'libcrypto.so.*'
             --forbid-needed 'libpipewire-0.3.so.*'
           )
-          if [[ "${{ matrix.distro }}" == "debian11" ]]; then
+          if [[ "${distro}" == "debian11" ]]; then
             abi_args+=(
               --max-glibc 2.31
               --max-glibcxx 3.4.28
@@ -369,6 +393,28 @@ jobs:
             )
           fi
           python3 scripts/check-deb-abi.py "${deb_file}" "${abi_args[@]}"
+
+          if [[ "${{ matrix.enable_local_asr }}" == "ON" ]]; then
+            frontend_abi_args=(
+              --forbid-needed 'libssl.so.*'
+              --forbid-needed 'libcrypto.so.*'
+            )
+            if [[ "${distro}" == "debian11" ]]; then
+              frontend_abi_args+=(--max-glibc 2.31 --max-glibcxx 3.4.28)
+            fi
+            python3 scripts/check-deb-abi.py \
+              "${GITHUB_WORKSPACE}/dist/fcitx5-vinput_${version}-${release}_${distro}_${arch}.deb" \
+              --require-file 'usr/share/fcitx5/addon/vinput.conf' \
+              "${frontend_abi_args[@]}"
+            python3 scripts/check-deb-abi.py \
+              "${GITHUB_WORKSPACE}/dist/fcitx4-vinput_${version}-${release}_${distro}_${arch}.deb" \
+              --require-file 'usr/share/fcitx/addon/fcitx-vinput.conf' \
+              "${frontend_abi_args[@]}"
+            python3 scripts/check-deb-abi.py \
+              "${GITHUB_WORKSPACE}/dist/ibus-vinput_${version}-${release}_${distro}_${arch}.deb" \
+              --require-file 'usr/share/ibus/component/vinput.xml' \
+              "${frontend_abi_args[@]}"
+          fi
 
       - uses: actions/upload-artifact@v6
         with:
@@ -411,23 +457,23 @@ jobs:
           sed \
             -e "s/@VINPUT_VERSION@/${version}/g" \
             -e "s/@SHERPA_ONNX_VERSION@/${SHERPA_ONNX_VERSION}/g" \
-            packaging/fedora/fcitx5-vinput.spec \
-            > "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec"
+            packaging/fedora/vinput.spec \
+            > "${HOME}/rpmbuild/SPECS/vinput.spec"
 
-          # Build Full RPM
-          rpmbuild -bb "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec" \
+          # Build Full RPMs (vinput + fcitx5-vinput + fcitx4-vinput + ibus-vinput)
+          rpmbuild -bb "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
           mkdir -p dist/full
-          find "${HOME}/rpmbuild/RPMS" -name 'fcitx5-vinput-[0-9]*.rpm' -exec cp {} dist/full/ \;
+          find "${HOME}/rpmbuild/RPMS" -name '*.rpm' -exec cp {} dist/full/ \;
           rm -rf "${HOME}/rpmbuild/RPMS"/*
 
-          # Build Lite RPM
-          rpmbuild -bb --without local_asr "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec" \
+          # Build Lite RPM (vinput-lite core only)
+          rpmbuild -bb --without local_asr "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
           mkdir -p dist/lite
-          find "${HOME}/rpmbuild/RPMS" -name 'fcitx5-vinput-lite-[0-9]*.rpm' -exec cp {} dist/lite/ \;
+          find "${HOME}/rpmbuild/RPMS" -name 'vinput-lite-[0-9]*.rpm' -exec cp {} dist/lite/ \;
 
       - uses: actions/upload-artifact@v6
         with:
@@ -479,23 +525,23 @@ jobs:
           sed \
             -e "s/@VINPUT_VERSION@/${version}/g" \
             -e "s/@SHERPA_ONNX_VERSION@/${SHERPA_ONNX_VERSION}/g" \
-            packaging/opensuse/fcitx5-vinput.spec \
-            > "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec"
+            packaging/opensuse/vinput.spec \
+            > "${HOME}/rpmbuild/SPECS/vinput.spec"
 
-          # Build Full RPM
-          rpmbuild -bb "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec" \
+          # Build Full RPMs (vinput + fcitx5-vinput + fcitx4-vinput + ibus-vinput)
+          rpmbuild -bb "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
           mkdir -p dist/full
-          find "${HOME}/rpmbuild/RPMS" -name 'fcitx5-vinput-[0-9]*.rpm' -exec cp {} dist/full/ \;
+          find "${HOME}/rpmbuild/RPMS" -name '*.rpm' -exec cp {} dist/full/ \;
           rm -rf "${HOME}/rpmbuild/RPMS"/*
 
-          # Build Lite RPM
-          rpmbuild -bb --without local_asr "${HOME}/rpmbuild/SPECS/fcitx5-vinput.spec" \
+          # Build Lite RPM (vinput-lite core only)
+          rpmbuild -bb --without local_asr "${HOME}/rpmbuild/SPECS/vinput.spec" \
             --define "_topdir $HOME/rpmbuild"
 
           mkdir -p dist/lite
-          find "${HOME}/rpmbuild/RPMS" -name 'fcitx5-vinput-lite-[0-9]*.rpm' -exec cp {} dist/lite/ \;
+          find "${HOME}/rpmbuild/RPMS" -name 'vinput-lite-[0-9]*.rpm' -exec cp {} dist/lite/ \;
 
       - uses: actions/upload-artifact@v6
         with:
