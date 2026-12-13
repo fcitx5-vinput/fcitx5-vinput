@@ -1,5 +1,5 @@
 {
-  description = "Local offline voice input plugin for Fcitx5";
+  description = "Offline and cloud voice input for Linux desktops (Fcitx5, Fcitx4, IBus)";
 
   nixConfig = {
     extra-substituters = [ "https://fcitx5-vinput.cachix.org" ];
@@ -45,7 +45,23 @@
             pkgs.systemdLibs
           ];
 
-          makeVinputPackage =
+          commonMeta = {
+            homepage = "https://github.com/vinput-universe/vinput";
+            license = lib.licenses.gpl3Only;
+            platforms = systems;
+          };
+
+          commonCompilerFlags = [
+            "-DCMAKE_BUILD_TYPE=Release"
+            "-DCMAKE_C_COMPILER=clang"
+            "-DCMAKE_CXX_COMPILER=clang++"
+            "-DCMAKE_LINKER=mold"
+            "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold"
+            "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold"
+            "-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=mold"
+          ];
+
+          makeCorePackage =
             {
               pname,
               enableLocalAsr,
@@ -58,7 +74,6 @@
                 cmake
                 pkg-config
                 gettext
-                fcitx5
                 makeBinaryWrapper
                 qt6.qttools
                 qt6.wrapQtAppsHook
@@ -67,7 +82,6 @@
 
               buildInputs =
                 (with pkgs; [
-                  fcitx5
                   systemdLibs
                   curl
                   libarchive
@@ -82,17 +96,16 @@
                   sherpa-deps.sherpa-onnx
                 ];
 
-              cmakeFlags = [
+              cmakeFlags = commonCompilerFlags ++ [
+                "-DVINPUT_BUILD_CORE=ON"
                 "-DVINPUT_ENABLE_LOCAL_ASR=${if enableLocalAsr then "ON" else "OFF"}"
-                "-DCMAKE_BUILD_TYPE=Release"
+                "-DVINPUT_BUILD_FCITX5_ADDON=OFF"
+                "-DVINPUT_BUILD_FCITX4_ADDON=OFF"
+                "-DVINPUT_BUILD_IBUS_FRONTEND=OFF"
+                "-DBUILD_TESTING=OFF"
                 # pkg-config udevdir resolves to a read-only systemd store path here;
                 # the UDEV_RULES_DIR override (issue #684) redirects into this output.
                 "-DUDEV_RULES_DIR=${builtins.placeholder "out"}/lib/udev/rules.d"
-                "-DCMAKE_C_COMPILER=clang"
-                "-DCMAKE_CXX_COMPILER=clang++"
-                "-DCMAKE_LINKER=mold"
-                "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold"
-                "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold"
               ];
 
               postInstall = ''
@@ -110,31 +123,98 @@
                 done
               '';
 
-              meta = {
+              meta = commonMeta // {
                 description =
                   if enableLocalAsr then
-                    "Voice input addon for Fcitx5 with local and cloud ASR"
+                    "Vinput core daemon, CLI, and GUI with local and cloud ASR"
                   else
-                    "Voice input addon for Fcitx5, built without local ASR";
-                homepage = "https://github.com/vinput-universe/vinput";
-                license = lib.licenses.gpl3Only;
-                platforms = systems;
+                    "Vinput core daemon, CLI, and GUI, built without local ASR";
                 mainProgram = "vinput";
               };
             };
+
+          makeFrontendPackage =
+            {
+              pname,
+              description,
+              extraNativeBuildInputs ? [ ],
+              extraBuildInputs,
+              frontendFlags,
+            }:
+            pkgs.stdenv.mkDerivation {
+              inherit pname version;
+              src = self;
+
+              nativeBuildInputs =
+                (with pkgs; [
+                  cmake
+                  pkg-config
+                  gettext
+                  autoPatchelfHook
+                ])
+                ++ extraNativeBuildInputs;
+
+              buildInputs =
+                (with pkgs; [
+                  clang
+                  mold
+                ])
+                ++ extraBuildInputs;
+
+              cmakeFlags =
+                commonCompilerFlags
+                ++ [
+                  "-DVINPUT_BUILD_CORE=OFF"
+                  "-DVINPUT_BUILD_GUI=OFF"
+                  "-DVINPUT_ENABLE_LOCAL_ASR=OFF"
+                  "-DBUILD_TESTING=OFF"
+                ]
+                ++ frontendFlags;
+
+              meta = commonMeta // {
+                inherit description;
+              };
+            };
         in
-        rec {
-          fcitx5-vinput = makeVinputPackage {
-            pname = "fcitx5-vinput";
+        {
+          vinput = makeCorePackage {
+            pname = "vinput";
             enableLocalAsr = true;
           };
 
-          fcitx5-vinput-lite = makeVinputPackage {
-            pname = "fcitx5-vinput-lite";
+          vinput-lite = makeCorePackage {
+            pname = "vinput-lite";
             enableLocalAsr = false;
           };
 
-          default = fcitx5-vinput;
+          fcitx5-vinput = makeFrontendPackage {
+            pname = "fcitx5-vinput";
+            description = "Fcitx5 input method frontend for Vinput";
+            extraNativeBuildInputs = [ pkgs.fcitx5 ];
+            extraBuildInputs = with pkgs; [
+              fcitx5
+              systemdLibs
+            ];
+            frontendFlags = [
+              "-DVINPUT_BUILD_FCITX5_ADDON=ON"
+              "-DVINPUT_BUILD_FCITX4_ADDON=OFF"
+              "-DVINPUT_BUILD_IBUS_FRONTEND=OFF"
+            ];
+          };
+
+          ibus-vinput = makeFrontendPackage {
+            pname = "ibus-vinput";
+            description = "IBus input method frontend for Vinput";
+            extraBuildInputs = with pkgs; [
+              ibus
+              glib
+            ];
+            frontendFlags = [
+              "-DVINPUT_BUILD_FCITX5_ADDON=OFF"
+              "-DVINPUT_BUILD_FCITX4_ADDON=OFF"
+              "-DVINPUT_BUILD_IBUS_FRONTEND=ON"
+            ];
+          };
         }
       );
 
@@ -149,6 +229,8 @@
             packages = with pkgs; [
               cmake
               fcitx5
+              ibus
+              glib
               pkg-config
               gettext
               systemdLibs

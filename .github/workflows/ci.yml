@@ -11,6 +11,7 @@ on:
       - 'po/**'
       - 'translations/**'
       - 'data/**'
+      - 'packaging/**'
       - 'scripts/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
@@ -30,6 +31,7 @@ on:
       - 'po/**'
       - 'translations/**'
       - 'data/**'
+      - 'packaging/**'
       - 'scripts/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
@@ -282,21 +284,46 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Build official lite package
-        run: nix build .#fcitx5-vinput-lite --no-link
-
-      - name: Verify GUI translations exist in package output
+      - name: Build split Nix packages (vinput-lite, fcitx5-vinput, ibus-vinput)
         run: |
-          out_path="$(nix path-info .#fcitx5-vinput-lite)"
-          if [ ! -f "${out_path}/share/vinput/translations/zh_CN.qm" ]; then
-            echo "Missing GUI translation file in Nix package output: ${out_path}/share/vinput/translations/zh_CN.qm" >&2
+          nix build .#vinput-lite --no-link
+          nix build .#fcitx5-vinput --no-link
+          nix build .#ibus-vinput --no-link
+
+      - name: Verify split Nix package outputs and closure isolation
+        run: |
+          core_out="$(nix path-info .#vinput-lite)"
+          fcitx5_out="$(nix path-info .#fcitx5-vinput)"
+          ibus_out="$(nix path-info .#ibus-vinput)"
+
+          if [ ! -f "${core_out}/share/vinput/translations/zh_CN.qm" ]; then
+            echo "Missing GUI translation file in vinput-lite: ${core_out}/share/vinput/translations/zh_CN.qm" >&2
+            exit 1
+          fi
+          if [ -e "${core_out}/lib/fcitx5/fcitx5-vinput.so" ] || [ -e "${core_out}/libexec/ibus-engine-vinput" ]; then
+            echo "Unexpected IM frontend artifact in core vinput-lite output" >&2
+            exit 1
+          fi
+          if nix path-info --recursive .#vinput-lite | grep -Ei '(openfst|onnxruntime|sherpa-onnx|kaldi|sentencepiece)'; then
+            echo "vinput-lite runtime closure contains a local ASR dependency." >&2
             exit 1
           fi
 
-      - name: Verify lite runtime closure excludes local ASR dependencies
-        run: |
-          if nix path-info --recursive .#fcitx5-vinput-lite | grep -Ei '(openfst|onnxruntime|sherpa-onnx|kaldi|sentencepiece)'; then
-            echo "Lite runtime closure contains a local ASR dependency." >&2
+          if [ ! -f "${fcitx5_out}/lib/fcitx5/fcitx5-vinput.so" ] || [ ! -f "${fcitx5_out}/share/fcitx5/addon/vinput.conf" ]; then
+            echo "Missing Fcitx5 addon files in ${fcitx5_out}" >&2
+            exit 1
+          fi
+          if [ -e "${fcitx5_out}/bin/vinput-daemon" ]; then
+            echo "Unexpected core binary in fcitx5-vinput output" >&2
+            exit 1
+          fi
+
+          if [ ! -f "${ibus_out}/libexec/ibus-engine-vinput" ] || [ ! -f "${ibus_out}/share/ibus/component/vinput.xml" ]; then
+            echo "Missing IBus frontend files in ${ibus_out}" >&2
+            exit 1
+          fi
+          if [ -e "${ibus_out}/bin/vinput-daemon" ]; then
+            echo "Unexpected core binary in ibus-vinput output" >&2
             exit 1
           fi
 
