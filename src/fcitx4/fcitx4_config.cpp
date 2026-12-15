@@ -1,0 +1,180 @@
+#include "fcitx4/fcitx4_config.h"
+
+#include <cerrno>
+#include <cstdio>
+#include <fcitx-config/xdg.h>
+#include <memory>
+
+namespace vinput::fcitx4 {
+
+namespace {
+
+constexpr const char* kConfigDescFile = "fcitx-vinput.desc";
+constexpr const char* kConfigUserFile = "fcitx-vinput.config";
+constexpr unsigned int kRelevantModMask = FcitxKeyState_Ctrl_Alt_Shift | FcitxKeyState_Super;
+
+struct FileCloser {
+  void operator()(std::FILE* fp) const noexcept {
+    if (fp) {
+      std::fclose(fp);
+    }
+  }
+};
+
+using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
+
+FcitxConfigFileDesc* GetConfigDesc() {
+  static FcitxConfigFileDesc* desc = nullptr;
+  if (!desc) {
+    FilePtr fp(FcitxXDGGetFileWithPrefix("configdesc", kConfigDescFile, "r", nullptr));
+    if (!fp) {
+      return nullptr;
+    }
+    desc = FcitxConfigParseConfigFileDescFp(fp.get());
+  }
+  return desc;
+}
+
+void BindConfigValues(VinputConfig* cfg, FcitxConfigFile* cfile) {
+  if (cfg->gconfig.configFile) {
+    FcitxConfigFreeConfigFile(cfg->gconfig.configFile);
+  }
+  cfg->gconfig.configFile = cfile;
+  FcitxConfigBindValue(cfile, "Vinput", "TriggerMode", &cfg->trigger_mode, nullptr, nullptr);
+  FcitxConfigBindValue(cfile, "Vinput", "TriggerKey", cfg->trigger_key, nullptr, nullptr);
+  FcitxConfigBindValue(cfile, "Vinput", "CommandKey", cfg->command_key, nullptr, nullptr);
+  FcitxConfigBindValue(cfile, "Vinput", "MenuKey", cfg->menu_key, nullptr, nullptr);
+  FcitxConfigBindValue(cfile, "Vinput", "PagePrevKey", cfg->page_prev_key, nullptr, nullptr);
+  FcitxConfigBindValue(cfile, "Vinput", "PageNextKey", cfg->page_next_key, nullptr, nullptr);
+  FcitxConfigBindValue(cfile, "Vinput", "MaxStreamingDisplayWidth",
+                       &cfg->max_streaming_display_width, nullptr, nullptr);
+}
+
+void FreeHotkeyArray(FcitxHotkey hotkeys[2]) {
+  FcitxHotkeyFree(hotkeys);
+  hotkeys[0] = {};
+  hotkeys[1] = {};
+}
+
+bool MatchesSingleHotkey(FcitxKeySym sym, unsigned int state, const FcitxHotkey& hk,
+                         bool is_release) noexcept {
+  if (hk.sym == 0 || sym != hk.sym) {
+    return false;
+  }
+  unsigned int clean_state = state & kRelevantModMask;
+  if (is_release && IsModifierKeySym(sym)) {
+    clean_state &= ~FcitxHotkeyModifierToState(sym);
+  }
+  return clean_state == (hk.state & kRelevantModMask);
+}
+
+} // namespace
+
+TriggerMode VinputConfig::Mode() const noexcept {
+  if (trigger_mode == static_cast<int>(TriggerMode::Tap)) {
+    return TriggerMode::Tap;
+  }
+  if (trigger_mode == static_cast<int>(TriggerMode::Hold)) {
+    return TriggerMode::Hold;
+  }
+  return TriggerMode::Both;
+}
+
+void InitDefaultConfig(VinputConfig* cfg) {
+  if (!cfg) {
+    return;
+  }
+  FreeConfig(cfg);
+  cfg->trigger_mode = static_cast<int>(TriggerMode::Both);
+  cfg->max_streaming_display_width = 60;
+  FcitxHotkeySetKey("RALT", cfg->trigger_key);
+  FcitxHotkeySetKey("RCTRL", cfg->command_key);
+  FcitxHotkeySetKey("RSHIFT", cfg->menu_key);
+  FcitxHotkeySetKey("PGUP KPPGUP", cfg->page_prev_key);
+  FcitxHotkeySetKey("PGDN KPPGDOWN", cfg->page_next_key);
+}
+
+bool LoadConfig(VinputConfig* cfg) {
+  if (!cfg) {
+    return false;
+  }
+  InitDefaultConfig(cfg);
+  FcitxConfigFileDesc* desc = GetConfigDesc();
+  if (!desc) {
+    return false;
+  }
+
+  FilePtr fp(FcitxXDGGetFileUserWithPrefix("conf", kConfigUserFile, "r", nullptr));
+  const bool missing = (!fp && errno == ENOENT);
+  FcitxConfigFile* cfile = FcitxConfigParseConfigFileFp(fp.get(), desc);
+  if (!cfile) {
+    return false;
+  }
+  BindConfigValues(cfg, cfile);
+  FcitxConfigBindSync(&cfg->gconfig);
+  if (missing) {
+    SaveConfig(cfg);
+  }
+  return true;
+}
+
+void SaveConfig(VinputConfig* cfg) {
+  if (!cfg || !cfg->gconfig.configFile) {
+    return;
+  }
+  FcitxConfigFileDesc* desc = GetConfigDesc();
+  if (!desc) {
+    return;
+  }
+  FilePtr fp(FcitxXDGGetFileUserWithPrefix("conf", kConfigUserFile, "w", nullptr));
+  if (!fp) {
+    return;
+  }
+  FcitxConfigSaveConfigFileFp(fp.get(), &cfg->gconfig, desc);
+}
+
+void FreeConfig(VinputConfig* cfg) {
+  if (!cfg) {
+    return;
+  }
+  if (cfg->gconfig.configFile) {
+    FcitxConfigFreeConfigFile(cfg->gconfig.configFile);
+    cfg->gconfig.configFile = nullptr;
+  }
+  FreeHotkeyArray(cfg->trigger_key);
+  FreeHotkeyArray(cfg->command_key);
+  FreeHotkeyArray(cfg->menu_key);
+  FreeHotkeyArray(cfg->page_prev_key);
+  FreeHotkeyArray(cfg->page_next_key);
+}
+
+bool IsModifierKeySym(FcitxKeySym sym) noexcept {
+  return sym == FcitxKey_Control_L || sym == FcitxKey_Control_R || sym == FcitxKey_Alt_L ||
+         sym == FcitxKey_Alt_R || sym == FcitxKey_Shift_L || sym == FcitxKey_Shift_R ||
+         sym == FcitxKey_Super_L || sym == FcitxKey_Super_R || sym == FcitxKey_Meta_L ||
+         sym == FcitxKey_Meta_R;
+}
+
+bool MatchesHotkey(FcitxKeySym sym, unsigned int state, const FcitxHotkey hotkeys[2],
+                   bool is_release) noexcept {
+  if (!hotkeys) {
+    return false;
+  }
+  return MatchesSingleHotkey(sym, state, hotkeys[0], is_release) ||
+         MatchesSingleHotkey(sym, state, hotkeys[1], is_release);
+}
+
+bool IsPureModifierHotkey(const FcitxHotkey hotkeys[2]) noexcept {
+  if (!hotkeys) {
+    return false;
+  }
+  for (int i = 0; i < 2; ++i) {
+    if (hotkeys[i].sym != 0 && IsModifierKeySym(hotkeys[i].sym) &&
+        (hotkeys[i].state & kRelevantModMask) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+} // namespace vinput::fcitx4
