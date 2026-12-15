@@ -15,6 +15,7 @@ add_library(
   fcitx4-vinput MODULE
   dbus_client.cpp
   fcitx4_config.cpp
+  palette.cpp
   vinput_module.cpp
 )
 
