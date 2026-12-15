@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcitx-config/hotkey.h>
@@ -14,6 +13,7 @@
 #include <fcitx/keys.h>
 #include <fcitx/module.h>
 #include <fcitx/ui.h>
+#include <fmt/printf.h>
 #include <memory>
 #include <poll.h>
 #include <string>
@@ -35,11 +35,11 @@ using SteadyClock = std::chrono::steady_clock;
 using vinput::dbus::Status;
 using vinput::fcitx4::EvaluateTapHoldTiming;
 using vinput::fcitx4::IsModifierKeySym;
-using vinput::fcitx4::IsPureModifierHotkey;
+using vinput::fcitx4::IsPureModifierPress;
 using vinput::fcitx4::MatchesHotkey;
-using vinput::fcitx4::PaletteItem;
 using vinput::fcitx4::PaletteState;
 using vinput::fcitx4::TapHoldAction;
+using vinput::fcitx4::TriggerMode;
 using vinput::fcitx4::VinputConfig;
 
 constexpr int kMenuPageSize = 9;
@@ -52,15 +52,15 @@ struct VinputModule {
   VinputConfig config{};
   std::unique_ptr<vinput::fcitx4::DbusClient> dbus_client;
   PaletteState palette;
-  std::vector<const PaletteItem*> visible_palette_items;
-  std::string palette_query;
   std::vector<vinput::result::Candidate> result_candidates;
   std::string active_scene;
   Status status = Status::Idle;
   ActiveHotkey active_hotkey = ActiveHotkey::None;
+  FcitxKeySym active_hotkey_sym = FcitxKey_None;
   MenuMode menu_mode = MenuMode::None;
   SteadyClock::time_point press_time{};
   bool hotkey_held = false;
+  bool tap_pending_start = false;
   bool command_mode = false;
   bool expecting_result = false;
   bool owns_session = false;
@@ -167,8 +167,8 @@ void CloseMenu(VinputModule* mod) {
     return;
   }
   mod->menu_mode = MenuMode::None;
-  mod->visible_palette_items.clear();
-  mod->palette_query.clear();
+  mod->menu_key_pending = false;
+  mod->palette.Clear();
   mod->result_candidates.clear();
   FcitxInstanceCleanInputWindow(mod->instance);
   FcitxUIUpdateInputWindow(mod->instance);
@@ -193,17 +193,16 @@ INPUT_RETURN_VALUE OnPaletteCandidateCommit(void* arg, FcitxCandidateWord* cand_
   if (!mod || !cand_word) {
     return IRV_DO_NOTHING;
   }
-  const std::size_t idx = ParseIndexPriv(cand_word->priv, mod->visible_palette_items.size());
-  if (idx >= mod->visible_palette_items.size()) {
+  const std::size_t idx = ParseIndexPriv(cand_word->priv, mod->palette.VisibleCount());
+  if (idx >= mod->palette.VisibleCount()) {
     return IRV_DO_NOTHING;
   }
-  const PaletteItem chosen = *mod->visible_palette_items[idx];
-  const auto res = mod->palette.Execute(chosen, mod->dbus_client.get());
+  const auto res = mod->palette.ExecuteVisible(idx, mod->dbus_client.get());
   if (!res.updated_scene.empty()) {
     mod->active_scene = res.updated_scene;
   }
   if (!res.close_menu) {
-    mod->palette_query = res.next_query;
+    mod->palette.SetQuery(res.next_query);
     RebuildPaletteMenu(mod);
     return IRV_FLAG_UPDATE_INPUT_WINDOW;
   }
@@ -266,28 +265,25 @@ void RebuildPaletteMenu(VinputModule* mod) {
   if (!mod) {
     return;
   }
-  mod->visible_palette_items = mod->palette.FilteredItems(mod->palette_query);
   FcitxCandidateWordList* cand_list = PrepareVerticalCandidateList(mod->instance);
+  const std::size_t count = mod->palette.VisibleCount();
+  const int focus_index = mod->palette.ActiveVisibleIndex();
 
-  int focus_index = 0;
-  for (std::size_t i = 0; i < mod->visible_palette_items.size(); ++i) {
-    const auto* item = mod->visible_palette_items[i];
-    if (item->active) {
-      focus_index = static_cast<int>(i);
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto* item = mod->palette.VisibleItem(i);
+    if (!item) {
+      continue;
     }
-    AppendCandidateWord(cand_list, mod, i, item->text, item->extra, i == 0,
-                        OnPaletteCandidateCommit);
+    AppendCandidateWord(cand_list, mod, i, item->text, item->extra,
+                        static_cast<int>(i) == focus_index, OnPaletteCandidateCommit);
   }
-  if (!mod->visible_palette_items.empty()) {
+  if (count > 0) {
     FcitxCandidateWordSetFocus(cand_list, focus_index);
-    if (FcitxCandidateWord* focused = FcitxCandidateWordGetFocus(cand_list, false)) {
-      FcitxCandidateWordSetType(focused, MSG_FIRSTCAND);
-    }
   }
 
-  std::string title = mod->palette.MenuTitle(mod->palette_query);
-  if (!mod->palette_query.empty()) {
-    title += " [" + mod->palette_query + "]";
+  std::string title = mod->palette.MenuTitle();
+  if (!mod->palette.Query().empty()) {
+    title += " [" + mod->palette.Query() + "]";
   }
   SetAuxUpTitle(mod->instance, title);
   mod->menu_mode = MenuMode::Palette;
@@ -298,7 +294,7 @@ void OpenPaletteMenu(VinputModule* mod) {
   if (!mod) {
     return;
   }
-  mod->palette_query.clear();
+  mod->palette.SetQuery({});
   mod->palette.Reload(mod->dbus_client.get());
   RebuildPaletteMenu(mod);
 }
@@ -321,10 +317,8 @@ void OpenResultMenu(VinputModule* mod, const vinput::result::Payload& payload) {
   }
   FcitxCandidateWordSetFocus(cand_list, 0);
 
-  char title_buf[128];
-  std::snprintf(title_buf, sizeof(title_buf), _("Choose Result (%zu)"),
-                mod->result_candidates.size());
-  SetAuxUpTitle(mod->instance, title_buf);
+  SetAuxUpTitle(mod->instance,
+                fmt::sprintf(_("Choose Result (%zu)"), mod->result_candidates.size()));
   mod->menu_mode = MenuMode::Result;
   FcitxUIUpdateInputWindow(mod->instance);
 }
@@ -357,8 +351,10 @@ void FlipMenuPage(FcitxCandidateWordList* cand_list, bool next_page) {
 
 bool HandlePaletteTextKey(VinputModule* mod, FcitxKeySym sym, unsigned int state) {
   if (sym == FcitxKey_BackSpace) {
-    if (!mod->palette_query.empty()) {
-      vinput::fcitx4::PopLastUtf8Char(&mod->palette_query);
+    if (!mod->palette.Query().empty()) {
+      std::string next = mod->palette.Query();
+      vinput::fcitx4::PopLastUtf8Char(&next);
+      mod->palette.SetQuery(std::move(next));
       RebuildPaletteMenu(mod);
     }
     return true;
@@ -371,30 +367,15 @@ bool HandlePaletteTextKey(VinputModule* mod, FcitxKeySym sym, unsigned int state
   if (cp < 0x20U || cp == 0x7FU) {
     return false;
   }
-  vinput::fcitx4::AppendCodepointUtf8(cp, &mod->palette_query);
+  std::string next = mod->palette.Query();
+  vinput::fcitx4::AppendCodepointUtf8(cp, &next);
+  mod->palette.SetQuery(std::move(next));
   RebuildPaletteMenu(mod);
   return true;
 }
 
-boolean HandleMenuKey(VinputModule* mod, FcitxKeySym sym, unsigned int state,
-                      INPUT_RETURN_VALUE* ret_val) {
-  FcitxInputState* input = FcitxInstanceGetInputState(mod->instance);
-  FcitxCandidateWordList* cand_list = FcitxInputStateGetCandidateList(input);
-  *ret_val = IRV_DO_NOTHING;
-
-  if (sym == FcitxKey_Escape) {
-    if (mod->menu_mode == MenuMode::Palette && !mod->palette_query.empty()) {
-      mod->palette_query.clear();
-      RebuildPaletteMenu(mod);
-      return true;
-    }
-    CloseMenu(mod);
-    return true;
-  }
-  if (MatchesHotkey(sym, state, mod->config.menu_key, false)) {
-    CloseMenu(mod);
-    return true;
-  }
+boolean HandleMenuNavKey(VinputModule* mod, FcitxCandidateWordList* cand_list, FcitxKeySym sym,
+                         unsigned int state, INPUT_RETURN_VALUE* ret_val) {
   if (sym == FcitxKey_Up || sym == FcitxKey_Down) {
     MoveMenuCursor(cand_list, sym == FcitxKey_Down);
     *ret_val = IRV_FLAG_UPDATE_INPUT_WINDOW;
@@ -419,6 +400,37 @@ boolean HandleMenuKey(VinputModule* mod, FcitxKeySym sym, unsigned int state,
     *ret_val = FcitxCandidateWordChooseByIndex(cand_list, chosen);
     return true;
   }
+  return false;
+}
+
+boolean HandleMenuKey(VinputModule* mod, FcitxKeySym sym, unsigned int state,
+                      INPUT_RETURN_VALUE* ret_val) {
+  FcitxInputState* input = FcitxInstanceGetInputState(mod->instance);
+  FcitxCandidateWordList* cand_list = FcitxInputStateGetCandidateList(input);
+  *ret_val = IRV_DO_NOTHING;
+
+  if (MatchesHotkey(sym, state, mod->config.menu_key, false)) {
+    if (IsPureModifierPress(sym, state)) {
+      mod->menu_key_pending = true;
+      return false;
+    }
+    CloseMenu(mod);
+    return true;
+  }
+  mod->menu_key_pending = false;
+
+  if (sym == FcitxKey_Escape) {
+    if (mod->menu_mode == MenuMode::Palette && !mod->palette.Query().empty()) {
+      mod->palette.SetQuery({});
+      RebuildPaletteMenu(mod);
+      return true;
+    }
+    CloseMenu(mod);
+    return true;
+  }
+  if (HandleMenuNavKey(mod, cand_list, sym, state, ret_val)) {
+    return true;
+  }
   if (mod->menu_mode == MenuMode::Palette) {
     HandlePaletteTextKey(mod, sym, state);
   }
@@ -441,7 +453,9 @@ void HandleStatusChanged(VinputModule* mod, Status status) {
   mod->status = status;
   if (!IsActiveStatus(status)) {
     mod->hotkey_held = false;
+    mod->tap_pending_start = false;
     mod->active_hotkey = ActiveHotkey::None;
+    mod->active_hotkey_sym = FcitxKey_None;
     mod->command_mode = false;
     mod->owns_session = false;
   }
@@ -465,7 +479,9 @@ void HandleRecognitionResult(VinputModule* mod, const std::string& payload) {
   }
   const bool should_commit = mod->expecting_result;
   mod->hotkey_held = false;
+  mod->tap_pending_start = false;
   mod->active_hotkey = ActiveHotkey::None;
+  mod->active_hotkey_sym = FcitxKey_None;
   mod->command_mode = false;
   mod->expecting_result = false;
   mod->owns_session = false;
@@ -486,7 +502,9 @@ void HandleDaemonError(VinputModule* mod, const std::string& message) {
     return;
   }
   mod->hotkey_held = false;
+  mod->tap_pending_start = false;
   mod->active_hotkey = ActiveHotkey::None;
+  mod->active_hotkey_sym = FcitxKey_None;
   mod->command_mode = false;
   mod->expecting_result = false;
   mod->owns_session = false;
@@ -503,6 +521,7 @@ void CancelActiveSession(VinputModule* mod, bool commit_raw_text, bool force_can
     return;
   }
   mod->menu_key_pending = false;
+  mod->tap_pending_start = false;
   CloseMenu(mod);
   const bool owns_active = mod->owns_session || mod->hotkey_held;
   if (!commit_raw_text) {
@@ -512,6 +531,7 @@ void CancelActiveSession(VinputModule* mod, bool commit_raw_text, bool force_can
   if ((owns_active || force_cancel_daemon) && (IsActiveStatus(mod->status) || mod->hotkey_held)) {
     mod->hotkey_held = false;
     mod->active_hotkey = ActiveHotkey::None;
+    mod->active_hotkey_sym = FcitxKey_None;
     mod->command_mode = false;
     mod->owns_session = commit_raw_text;
     mod->expecting_result = commit_raw_text;
@@ -520,6 +540,20 @@ void CancelActiveSession(VinputModule* mod, bool commit_raw_text, bool force_can
       ++mod->pending_cancel_idle;
       mod->dbus_client->CancelOperation(commit_raw_text);
     }
+  }
+}
+
+void StartNewRecording(VinputModule* mod, ActiveHotkey hotkey) {
+  mod->command_mode = (hotkey == ActiveHotkey::Command);
+  mod->expecting_result = true;
+  mod->owns_session = true;
+  mod->status = Status::Starting;
+  mod->active_scene = LoadCoreConfig().scenes.activeScene;
+  UpdatePreedit(mod->instance, StatusPreeditText(Status::Starting, mod->command_mode));
+  if (mod->command_mode) {
+    mod->dbus_client->StartCommandRecording(ExtractSelectedText(mod->instance));
+  } else {
+    mod->dbus_client->StartRecording();
   }
 }
 
@@ -532,7 +566,8 @@ void StopCurrentRecording(VinputModule* mod) {
   mod->dbus_client->StopRecording(mod->active_scene);
 }
 
-boolean HandleVoiceKeyPress(VinputModule* mod, ActiveHotkey hotkey, INPUT_RETURN_VALUE* ret_val) {
+boolean HandleVoiceKeyPress(VinputModule* mod, ActiveHotkey hotkey, FcitxKeySym sym,
+                            INPUT_RETURN_VALUE* ret_val) {
   if (!mod || !mod->dbus_client) {
     return false;
   }
@@ -550,18 +585,13 @@ boolean HandleVoiceKeyPress(VinputModule* mod, ActiveHotkey hotkey, INPUT_RETURN
   if (!IsActiveStatus(mod->status)) {
     mod->hotkey_held = true;
     mod->active_hotkey = hotkey;
-    mod->command_mode = (hotkey == ActiveHotkey::Command);
-    mod->expecting_result = true;
-    mod->owns_session = true;
+    mod->active_hotkey_sym = sym;
     mod->press_time = SteadyClock::now();
-    mod->status = Status::Starting;
-    mod->active_scene = LoadCoreConfig().scenes.activeScene;
-    UpdatePreedit(mod->instance, StatusPreeditText(Status::Starting, mod->command_mode));
-    if (mod->command_mode) {
-      mod->dbus_client->StartCommandRecording(ExtractSelectedText(mod->instance));
-    } else {
-      mod->dbus_client->StartRecording();
+    if (mod->config.Mode() == TriggerMode::Tap) {
+      mod->tap_pending_start = true;
+      return false;
     }
+    StartNewRecording(mod, hotkey);
   }
   *ret_val = IRV_DO_NOTHING;
   return true;
@@ -572,18 +602,25 @@ boolean HandleVoiceKeyRelease(VinputModule* mod, ActiveHotkey hotkey, INPUT_RETU
     return false;
   }
   mod->hotkey_held = false;
+  mod->active_hotkey_sym = FcitxKey_None;
+  const bool start_on_tap = mod->tap_pending_start;
+  mod->tap_pending_start = false;
+
   const auto action =
       EvaluateTapHoldTiming(mod->config.Mode(), SteadyClock::now() - mod->press_time);
-  if (action == TapHoldAction::HoldStop &&
-      (mod->status == Status::Starting || mod->status == Status::Recording)) {
+  if (action == TapHoldAction::TapToggle && start_on_tap && !IsActiveStatus(mod->status)) {
+    StartNewRecording(mod, hotkey);
+  } else if (action == TapHoldAction::HoldStop &&
+             (mod->status == Status::Starting || mod->status == Status::Recording)) {
     StopCurrentRecording(mod);
   }
   *ret_val = IRV_DO_NOTHING;
   return true;
 }
 
-boolean HandleMenuTriggerPress(VinputModule* mod, INPUT_RETURN_VALUE* ret_val) {
-  if (IsPureModifierHotkey(mod->config.menu_key)) {
+boolean HandleMenuTriggerPress(VinputModule* mod, FcitxKeySym sym, unsigned int state,
+                               INPUT_RETURN_VALUE* ret_val) {
+  if (IsPureModifierPress(sym, state)) {
     mod->menu_key_pending = !IsActiveStatus(mod->status);
     return false;
   }
@@ -596,6 +633,13 @@ boolean HandleMenuTriggerPress(VinputModule* mod, INPUT_RETURN_VALUE* ret_val) {
 }
 
 boolean HandleSessionInterruptKey(VinputModule* mod, FcitxKeySym sym, INPUT_RETURN_VALUE* ret_val) {
+  if (mod->tap_pending_start) {
+    mod->hotkey_held = false;
+    mod->tap_pending_start = false;
+    mod->active_hotkey = ActiveHotkey::None;
+    mod->active_hotkey_sym = FcitxKey_None;
+    return false;
+  }
   if (sym == FcitxKey_Escape && (mod->owns_session || mod->hotkey_held)) {
     CancelActiveSession(mod, false, true);
     *ret_val = IRV_DO_NOTHING;
@@ -624,15 +668,15 @@ boolean OnPreInputFilter(void* arg, FcitxKeySym sym, unsigned int state,
     return HandleMenuKey(mod, sym, state, ret_val);
   }
   if (MatchesHotkey(sym, state, mod->config.menu_key, false)) {
-    return HandleMenuTriggerPress(mod, ret_val);
+    return HandleMenuTriggerPress(mod, sym, state, ret_val);
   }
   mod->menu_key_pending = false;
 
   if (MatchesHotkey(sym, state, mod->config.trigger_key, false)) {
-    return HandleVoiceKeyPress(mod, ActiveHotkey::Trigger, ret_val);
+    return HandleVoiceKeyPress(mod, ActiveHotkey::Trigger, sym, ret_val);
   }
   if (MatchesHotkey(sym, state, mod->config.command_key, false)) {
-    return HandleVoiceKeyPress(mod, ActiveHotkey::Command, ret_val);
+    return HandleVoiceKeyPress(mod, ActiveHotkey::Command, sym, ret_val);
   }
   return HandleSessionInterruptKey(mod, sym, ret_val);
 }
@@ -644,8 +688,12 @@ boolean OnPreReleaseInputFilter(void* arg, FcitxKeySym sym, unsigned int state,
     return false;
   }
   if (mod->menu_mode != MenuMode::None) {
-    *ret_val = IRV_DO_NOTHING;
-    return true;
+    if (mod->menu_key_pending && MatchesHotkey(sym, state, mod->config.menu_key, true)) {
+      CloseMenu(mod);
+      *ret_val = IRV_DO_NOTHING;
+      return true;
+    }
+    return false;
   }
   if (MatchesHotkey(sym, state, mod->config.menu_key, true)) {
     if (mod->menu_key_pending && !IsActiveStatus(mod->status)) {
@@ -656,6 +704,10 @@ boolean OnPreReleaseInputFilter(void* arg, FcitxKeySym sym, unsigned int state,
     }
     mod->menu_key_pending = false;
     return false;
+  }
+  if (mod->hotkey_held && mod->active_hotkey_sym != FcitxKey_None &&
+      sym == mod->active_hotkey_sym) {
+    return HandleVoiceKeyRelease(mod, mod->active_hotkey, ret_val);
   }
   if (MatchesHotkey(sym, state, mod->config.trigger_key, true)) {
     return HandleVoiceKeyRelease(mod, ActiveHotkey::Trigger, ret_val);
@@ -787,9 +839,6 @@ void* VinputCreate(FcitxInstance* instance) {
 void VinputDestroy(void* arg) {
   auto* mod = static_cast<VinputModule*>(arg);
   ClearDbusTimeout(mod);
-  if (mod) {
-    vinput::fcitx4::FreeConfig(&mod->config);
-  }
   delete mod;
 }
 

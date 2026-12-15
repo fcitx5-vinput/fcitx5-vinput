@@ -357,21 +357,47 @@ void PaletteState::Reload(DbusClient* dbus_client) {
   }
   AppendClientGroup(config.triggers, true, status_map, i18n_map, &items_);
   AppendClientGroup(config.receivers, false, status_map, i18n_map, &items_);
+  RefreshFilter();
 }
 
-std::vector<const PaletteItem*> PaletteState::FilteredItems(std::string_view raw_query) const {
-  const ParsedQuery parsed = ParseQuery(raw_query);
-  std::vector<const PaletteItem*> result;
-  for (const auto& item : items_) {
-    if (IsItemVisible(item, parsed, raw_query)) {
-      result.push_back(&item);
+void PaletteState::SetQuery(std::string query) {
+  query_ = std::move(query);
+  RefreshFilter();
+}
+
+void PaletteState::Clear() {
+  query_.clear();
+  filtered_indices_.clear();
+}
+
+void PaletteState::RefreshFilter() {
+  const ParsedQuery parsed = ParseQuery(query_);
+  filtered_indices_.clear();
+  for (std::size_t i = 0; i < items_.size(); ++i) {
+    if (IsItemVisible(items_[i], parsed, query_)) {
+      filtered_indices_.push_back(i);
     }
   }
-  return result;
 }
 
-std::string PaletteState::MenuTitle(std::string_view raw_query) const {
-  const ParsedQuery parsed = ParseQuery(raw_query);
+const PaletteItem* PaletteState::VisibleItem(std::size_t visible_index) const noexcept {
+  if (visible_index >= filtered_indices_.size()) {
+    return nullptr;
+  }
+  return &items_[filtered_indices_[visible_index]];
+}
+
+int PaletteState::ActiveVisibleIndex() const noexcept {
+  for (std::size_t i = 0; i < filtered_indices_.size(); ++i) {
+    if (items_[filtered_indices_[i]].active) {
+      return static_cast<int>(i);
+    }
+  }
+  return 0;
+}
+
+std::string PaletteState::MenuTitle() const {
+  const ParsedQuery parsed = ParseQuery(query_);
   if (parsed.command) {
     const std::string title = _(parsed.command->title_msgid);
     if (!parsed.terms.empty()) {
@@ -385,36 +411,41 @@ std::string PaletteState::MenuTitle(std::string_view raw_query) const {
   return _("Command Palette");
 }
 
-PaletteActionResult PaletteState::Execute(const PaletteItem& item, DbusClient* dbus_client) const {
-  switch (item.kind) {
+PaletteActionResult PaletteState::ExecuteVisible(std::size_t visible_index,
+                                                 DbusClient* dbus_client) const {
+  const PaletteItem* item = VisibleItem(visible_index);
+  if (!item) {
+    return {};
+  }
+  switch (item->kind) {
   case PaletteKind::CommandEntry:
-    return {false, false, "/" + item.command_token + " ", {}, {}};
+    return {false, false, "/" + item->command_token + " ", {}, {}};
   case PaletteKind::Asr:
-    return ExecuteAsr(item, dbus_client);
+    return ExecuteAsr(*item, dbus_client);
   case PaletteKind::Scene: {
     auto config = LoadCoreConfig();
-    config.scenes.activeScene = item.id;
+    config.scenes.activeScene = item->id;
     if (!SaveCoreConfig(config)) {
       return {true, true, {}, _("Failed to save scene config."), {}};
     }
     return {
-        true, false, {}, fmt::sprintf(_("Scene switched to '%s'."), item.title.c_str()), item.id};
+        true, false, {}, fmt::sprintf(_("Scene switched to '%s'."), item->title.c_str()), item->id};
   }
   case PaletteKind::CommandModel: {
     auto config = LoadCoreConfig();
     std::string err;
-    if (!vinput::llm::SetActiveCommandModel(&config, item.provider_id, item.model_id, &err)) {
+    if (!vinput::llm::SetActiveCommandModel(&config, item->provider_id, item->model_id, &err)) {
       return {true, true, {}, err.empty() ? _("Failed to set command model.") : err, {}};
     }
     return {true,
             false,
             {},
-            fmt::sprintf(_("Command model set to '%s / %s'."), item.provider_id.c_str(),
-                         item.model_id.c_str()),
+            fmt::sprintf(_("Command model set to '%s / %s'."), item->provider_id.c_str(),
+                         item->model_id.c_str()),
             {}};
   }
   case PaletteKind::Process:
-    return ExecuteProcess(item, dbus_client);
+    return ExecuteProcess(*item, dbus_client);
   }
   return {};
 }

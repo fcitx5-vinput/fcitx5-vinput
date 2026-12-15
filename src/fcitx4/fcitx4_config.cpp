@@ -21,18 +21,27 @@ struct FileCloser {
   }
 };
 
+struct ConfigDescDeleter {
+  void operator()(FcitxConfigFileDesc* desc) const noexcept {
+    if (desc) {
+      FcitxConfigFreeConfigFileDesc(desc);
+    }
+  }
+};
+
 using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
+using ConfigDescPtr = std::unique_ptr<FcitxConfigFileDesc, ConfigDescDeleter>;
 
 FcitxConfigFileDesc* GetConfigDesc() {
-  static FcitxConfigFileDesc* desc = nullptr;
+  static ConfigDescPtr desc;
   if (!desc) {
     FilePtr fp(FcitxXDGGetFileWithPrefix("configdesc", kConfigDescFile, "r", nullptr));
     if (!fp) {
       return nullptr;
     }
-    desc = FcitxConfigParseConfigFileDescFp(fp.get());
+    desc.reset(FcitxConfigParseConfigFileDescFp(fp.get()));
   }
-  return desc;
+  return desc.get();
 }
 
 void BindConfigValues(VinputConfig* cfg, FcitxConfigFile* cfile) {
@@ -69,6 +78,10 @@ bool MatchesSingleHotkey(FcitxKeySym sym, unsigned int state, const FcitxHotkey&
 }
 
 } // namespace
+
+VinputConfig::~VinputConfig() {
+  FreeConfig(this);
+}
 
 TriggerMode VinputConfig::Mode() const noexcept {
   if (trigger_mode == static_cast<int>(TriggerMode::Tap)) {
@@ -155,6 +168,10 @@ bool IsModifierKeySym(FcitxKeySym sym) noexcept {
          sym == FcitxKey_Meta_R;
 }
 
+bool IsPureModifierPress(FcitxKeySym sym, unsigned int state) noexcept {
+  return IsModifierKeySym(sym) && (state & kRelevantModMask) == 0;
+}
+
 bool MatchesHotkey(FcitxKeySym sym, unsigned int state, const FcitxHotkey hotkeys[2],
                    bool is_release) noexcept {
   if (!hotkeys) {
@@ -162,19 +179,6 @@ bool MatchesHotkey(FcitxKeySym sym, unsigned int state, const FcitxHotkey hotkey
   }
   return MatchesSingleHotkey(sym, state, hotkeys[0], is_release) ||
          MatchesSingleHotkey(sym, state, hotkeys[1], is_release);
-}
-
-bool IsPureModifierHotkey(const FcitxHotkey hotkeys[2]) noexcept {
-  if (!hotkeys) {
-    return false;
-  }
-  for (int i = 0; i < 2; ++i) {
-    if (hotkeys[i].sym != 0 && IsModifierKeySym(hotkeys[i].sym) &&
-        (hotkeys[i].state & kRelevantModMask) == 0) {
-      return true;
-    }
-  }
-  return false;
 }
 
 } // namespace vinput::fcitx4

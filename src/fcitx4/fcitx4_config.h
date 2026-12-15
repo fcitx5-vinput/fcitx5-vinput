@@ -31,6 +31,13 @@ struct VinputConfig {
   FcitxHotkey page_next_key[2]{};
   int max_streaming_display_width = 60;
 
+  VinputConfig() = default;
+  ~VinputConfig();
+  VinputConfig(const VinputConfig&) = delete;
+  VinputConfig& operator=(const VinputConfig&) = delete;
+  VinputConfig(VinputConfig&&) = delete;
+  VinputConfig& operator=(VinputConfig&&) = delete;
+
   TriggerMode Mode() const noexcept;
 };
 
@@ -40,19 +47,21 @@ void SaveConfig(VinputConfig* cfg);
 void FreeConfig(VinputConfig* cfg);
 
 bool IsModifierKeySym(FcitxKeySym sym) noexcept;
+bool IsPureModifierPress(FcitxKeySym sym, unsigned int state) noexcept;
 bool MatchesHotkey(FcitxKeySym sym, unsigned int state, const FcitxHotkey hotkeys[2],
                    bool is_release) noexcept;
-bool IsPureModifierHotkey(const FcitxHotkey hotkeys[2]) noexcept;
 
 constexpr TapHoldAction EvaluateTapHoldTiming(TriggerMode mode,
                                               std::chrono::steady_clock::duration held) noexcept {
-  if (mode == TriggerMode::Hold) {
+  switch (mode) {
+  case TriggerMode::Hold:
     return TapHoldAction::HoldStop;
-  }
-  if (mode == TriggerMode::Tap) {
+  case TriggerMode::Tap:
     return TapHoldAction::TapToggle;
+  case TriggerMode::Both:
+    return (held < kTapMaxHoldDuration) ? TapHoldAction::BothTapLock : TapHoldAction::HoldStop;
   }
-  return (held < kTapMaxHoldDuration) ? TapHoldAction::BothTapLock : TapHoldAction::HoldStop;
+  return TapHoldAction::HoldStop;
 }
 
 } // namespace vinput::fcitx4

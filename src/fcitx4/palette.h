@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -41,12 +42,21 @@ struct PaletteActionResult {
 class PaletteState {
 public:
   void Reload(DbusClient* dbus_client);
-  std::vector<const PaletteItem*> FilteredItems(std::string_view raw_query) const;
-  std::string MenuTitle(std::string_view raw_query) const;
-  PaletteActionResult Execute(const PaletteItem& item, DbusClient* dbus_client) const;
+  void SetQuery(std::string query);
+  void Clear();
+  const std::string& Query() const noexcept { return query_; }
+  std::size_t VisibleCount() const noexcept { return filtered_indices_.size(); }
+  const PaletteItem* VisibleItem(std::size_t visible_index) const noexcept;
+  int ActiveVisibleIndex() const noexcept;
+  std::string MenuTitle() const;
+  PaletteActionResult ExecuteVisible(std::size_t visible_index, DbusClient* dbus_client) const;
 
 private:
+  void RefreshFilter();
+
   std::vector<PaletteItem> items_;
+  std::vector<std::size_t> filtered_indices_;
+  std::string query_;
 };
 
 void PopLastUtf8Char(std::string* text);
