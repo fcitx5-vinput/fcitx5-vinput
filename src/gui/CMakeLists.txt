@@ -131,6 +131,12 @@ foreach (
   )
 endforeach ()
 
+install(
+  FILES ${CMAKE_SOURCE_DIR}/data/icons/hicolor/scalable/apps/vinput-gui.svg
+  DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps
+  COMPONENT core
+)
+
 if (VINPUT_GUI_QM)
   install(
     FILES ${VINPUT_GUI_QM}
