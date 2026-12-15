@@ -25,6 +25,21 @@ struct SdBusMessageDeleter {
 
 using MessagePtr = std::unique_ptr<sd_bus_message, SdBusMessageDeleter>;
 
+struct ScopedBusError {
+  sd_bus_error err = SD_BUS_ERROR_NULL;
+  ~ScopedBusError() { sd_bus_error_free(&err); }
+
+  std::string Message(int ret) const {
+    if (err.message) {
+      return std::string(err.message);
+    }
+    if (err.name) {
+      return std::string(err.name);
+    }
+    return ret < 0 ? std::string(std::strerror(-ret)) : "D-Bus call failed";
+  }
+};
+
 std::string ReadSingleString(sd_bus_message* m) {
   const char* text = nullptr;
   if (!m || sd_bus_message_read(m, "s", &text) < 0 || !text) {
@@ -174,6 +189,81 @@ void DbusClient::SendActionCall(const char* method_name,
   if (ret < 0) {
     ReportError(std::strerror(-ret));
   }
+}
+
+bool DbusClient::CallSyncMethod(const char* method_name, const std::string* string_arg,
+                                std::string* error) {
+  if (!Connect()) {
+    if (error) {
+      *error = "D-Bus connection unavailable";
+    }
+    return false;
+  }
+  sd_bus_message* raw_msg = nullptr;
+  int ret = sd_bus_message_new_method_call(bus_.get(), &raw_msg, vinput::dbus::kBusName,
+                                           vinput::dbus::kObjectPath, vinput::dbus::kInterface,
+                                           method_name);
+  MessagePtr msg(raw_msg);
+  if (ret >= 0 && string_arg != nullptr) {
+    ret = sd_bus_message_append(msg.get(), "s", string_arg->c_str());
+  }
+  ScopedBusError bus_err;
+  sd_bus_message* raw_reply = nullptr;
+  if (ret >= 0) {
+    ret = sd_bus_call(bus_.get(), msg.get(), kDbusTimeoutUsec, &bus_err.err, &raw_reply);
+  }
+  MessagePtr reply(raw_reply);
+  if (ret < 0) {
+    if (error) {
+      *error = bus_err.Message(ret);
+    }
+    return false;
+  }
+  return true;
+}
+
+bool DbusClient::ReloadAsrBackend(std::string* error) {
+  return CallSyncMethod(vinput::dbus::kMethodReloadAsrBackend, nullptr, error);
+}
+
+bool DbusClient::StartClient(const std::string& client_id, std::string* error) {
+  return CallSyncMethod(vinput::dbus::kMethodStartClient, &client_id, error);
+}
+
+bool DbusClient::StopClient(const std::string& client_id, std::string* error) {
+  return CallSyncMethod(vinput::dbus::kMethodStopClient, &client_id, error);
+}
+
+bool DbusClient::GetClientStatuses(std::vector<vinput::dbus::ClientStatus>* statuses) {
+  if (!statuses || !Connect()) {
+    return false;
+  }
+  ScopedBusError bus_err;
+  sd_bus_message* raw_reply = nullptr;
+  int ret = sd_bus_call_method(bus_.get(), vinput::dbus::kBusName, vinput::dbus::kObjectPath,
+                               vinput::dbus::kInterface, vinput::dbus::kMethodGetClientStatuses,
+                               &bus_err.err, &raw_reply, "");
+  MessagePtr reply(raw_reply);
+  if (ret < 0 || !reply) {
+    return false;
+  }
+  if (sd_bus_message_enter_container(reply.get(), 'a', "(sbx)") < 0) {
+    return false;
+  }
+  std::vector<vinput::dbus::ClientStatus> parsed;
+  const char* id = nullptr;
+  int running = 0;
+  std::int64_t pid = -1;
+  while (sd_bus_message_read(reply.get(), "(sbx)", &id, &running, &pid) > 0) {
+    parsed.push_back({
+        .id = id ? std::string(id) : std::string(),
+        .running = (running != 0),
+        .pid = pid,
+    });
+  }
+  sd_bus_message_exit_container(reply.get());
+  *statuses = std::move(parsed);
+  return true;
 }
 
 void DbusClient::StartRecording() {

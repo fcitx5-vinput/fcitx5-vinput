@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <systemd/sd-bus.h>
+#include <vector>
 
 #include "common/dbus/dbus_interface.h"
 
@@ -55,6 +56,10 @@ public:
   void StopRecording(const std::string& scene_id = {});
   void CancelOperation(bool commit_raw_text = false);
   void QueryStatus();
+  bool ReloadAsrBackend(std::string* error = nullptr);
+  bool StartClient(const std::string& client_id, std::string* error = nullptr);
+  bool StopClient(const std::string& client_id, std::string* error = nullptr);
+  bool GetClientStatuses(std::vector<vinput::dbus::ClientStatus>* statuses);
 
 private:
   using BusPtr = std::unique_ptr<sd_bus, SdBusDeleter>;
@@ -69,6 +74,7 @@ private:
   void ReportError(const std::string& message) const;
   void SendActionCall(const char* method_name,
                       const std::function<int(sd_bus_message*)>& append_args);
+  bool CallSyncMethod(const char* method_name, const std::string* string_arg, std::string* error);
   SlotPtr SubscribeSignal(const char* signal_name, sd_bus_message_handler_t handler);
 
   DaemonCallbacks callbacks_;
