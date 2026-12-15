@@ -118,7 +118,10 @@ void AppendCommandEntries(std::vector<PaletteItem>* items) {
         .text = text,
         .extra = desc,
         .search_text = std::string(cmd.name) + " " + cmd.alias + " " + desc,
+        .provider_id = {},
+        .model_id = {},
         .command_token = cmd.name,
+        .active = false,
     });
   }
 }
@@ -135,6 +138,7 @@ void AppendModelItems(const CoreConfig& config, std::vector<PaletteItem>* items)
         .search_text = m.full_id + " " + m.provider_id + " " + m.model + " model cmd",
         .provider_id = m.provider_id,
         .model_id = m.model,
+        .command_token = {},
         .active = m.active_for_command,
     });
   }
@@ -161,6 +165,7 @@ void AppendAsrItems(const CoreConfig& config, const vinput::registry::I18nMap& i
         .search_text = m.id + " " + display + " asr",
         .provider_id = "sherpa-onnx",
         .model_id = m.id,
+        .command_token = {},
         .active = active,
     });
   }
@@ -183,6 +188,8 @@ void AppendAsrItems(const CoreConfig& config, const vinput::registry::I18nMap& i
         .extra = active ? _("ASR *") : _("ASR"),
         .search_text = pid + " " + title + " asr",
         .provider_id = pid,
+        .model_id = {},
+        .command_token = {},
         .active = active,
     });
   }
@@ -199,6 +206,9 @@ void AppendSceneItems(const CoreConfig& config, std::vector<PaletteItem>* items)
         .text = label,
         .extra = active ? _("Scene *") : _("Scene"),
         .search_text = scene.id + " " + label + " scene",
+        .provider_id = {},
+        .model_id = {},
+        .command_token = {},
         .active = active,
     });
   }
@@ -233,6 +243,9 @@ void AppendClientGroup(const std::vector<ClientSpec>& clients, bool is_trigger,
         .text = tag + " " + title,
         .extra = std::move(status),
         .search_text = client.id + " " + title + (is_trigger ? " trigger proc" : " receiver proc"),
+        .provider_id = {},
+        .model_id = {},
+        .command_token = {},
         .active = running,
     });
   }
