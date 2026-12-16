@@ -110,8 +110,7 @@ void CancelActiveSession(IBusEngine* engine, EngineState* state, bool commit_raw
   state->menu_key_pending = false;
   CloseMenu(engine, state);
   const bool active_locally = IsActiveStatus(state->status) || state->hotkey_held;
-  const bool should_cancel_daemon =
-      active_locally && (state->owns_session || state->hotkey_held || force_cancel_daemon);
+  const bool should_cancel_daemon = active_locally && (state->owns_session || force_cancel_daemon);
   if (should_cancel_daemon) {
     const bool daemon_active = IsActiveStatus(state->status);
     state->ResetHotkeyState();
@@ -246,7 +245,6 @@ void HandleDaemonError(IBusVinputEngine* self, const std::string& message) {
   state->ResetHotkeyState();
   state->command_mode = false;
   state->owns_session = false;
-  state->suppressed_result = false;
   state->pending_cancel_idle = 0;
   state->status = Status::Error;
   if (state->focused && state->menu_mode == MenuMode::None) {
@@ -277,7 +275,6 @@ void OnFocusIn(IBusEngine* engine) {
   auto* self = IBUS_VINPUT_ENGINE(engine);
   if (self->state != nullptr) {
     self->state->focused = true;
-    self->state->suppressed_result = false;
     ReloadIbusConfigIfChanged(&self->state->config, &self->state->config_mtime,
                               &self->state->config_loaded);
     self->state->active_scene = LoadCoreConfig().scenes.activeScene;

@@ -1,7 +1,11 @@
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
+#include <optional>
 #include <string>
+#include <system_error>
+#include <unistd.h>
 #include <variant>
 #include <vector>
 
@@ -11,6 +15,7 @@
 #include "common/frontend/palette_session.h"
 #include "common/frontend/preedit_format.h"
 #include "common/frontend/tap_hold.h"
+#include "common/scene/postprocess_scene.h"
 
 namespace {
 
@@ -86,16 +91,62 @@ void TestPreeditFormatting() {
   Expect(folded.size() < cjk.size(), "Folded text is shorter than original");
 }
 
+class ScopedTempXdgEnv {
+public:
+  ScopedTempXdgEnv() {
+    dir_ = std::filesystem::temp_directory_path() /
+           ("vinput-test-frontend-" + std::to_string(static_cast<long>(getpid())));
+    std::error_code ec;
+    std::filesystem::remove_all(dir_, ec);
+    std::filesystem::create_directories(dir_ / "config", ec);
+    std::filesystem::create_directories(dir_ / "cache", ec);
+    SaveAndSet("XDG_CONFIG_HOME", (dir_ / "config").string(), &old_config_);
+    SaveAndSet("XDG_CACHE_HOME", (dir_ / "cache").string(), &old_cache_);
+  }
+
+  ~ScopedTempXdgEnv() {
+    Restore("XDG_CONFIG_HOME", old_config_);
+    Restore("XDG_CACHE_HOME", old_cache_);
+    std::error_code ec;
+    std::filesystem::remove_all(dir_, ec);
+  }
+
+  ScopedTempXdgEnv(const ScopedTempXdgEnv&) = delete;
+  ScopedTempXdgEnv& operator=(const ScopedTempXdgEnv&) = delete;
+
+private:
+  static void SaveAndSet(const char* name, const std::string& value,
+                         std::optional<std::string>* backup) {
+    if (const char* prev = std::getenv(name); prev != nullptr) {
+      *backup = std::string(prev);
+    }
+    setenv(name, value.c_str(), 1);
+  }
+
+  static void Restore(const char* name, const std::optional<std::string>& backup) {
+    if (backup.has_value()) {
+      setenv(name, backup->c_str(), 1);
+    } else {
+      unsetenv(name);
+    }
+  }
+
+  std::filesystem::path dir_;
+  std::optional<std::string> old_config_;
+  std::optional<std::string> old_cache_;
+};
+
 void TestPaletteSession() {
+  const ScopedTempXdgEnv xdg_guard;
   PaletteSession session;
   session.Reload(nullptr);
   Expect(session.VisibleCount() == 4, "Default empty query lists 4 top-level palette commands");
 
   CoreConfig cfg;
-  SceneDefinition s1;
+  vinput::scene::Definition s1;
   s1.id = "raw";
   s1.label = "Raw";
-  SceneDefinition s2;
+  vinput::scene::Definition s2;
   s2.id = "translate";
   s2.label = "Translate";
   cfg.scenes.definitions = {s1, s2};
