@@ -41,10 +41,26 @@ struct CommandMeta {
 };
 
 constexpr CommandMeta kCommands[] = {
-    {"model", "m", PaletteKind::CommandModel, "Cmd-Model", "Switch command model"},
-    {"asr", "a", PaletteKind::Asr, "ASR", "Switch ASR provider or model"},
-    {"scene", "s", PaletteKind::Scene, "Scene", "Switch dictation scene"},
-    {"proc", "p", PaletteKind::Process, "Process", "Manage client processes"},
+    {.name = "model",
+     .alias = "m",
+     .target = PaletteKind::CommandModel,
+     .title_msgid = "Cmd-Model",
+     .desc_msgid = "Switch command model"},
+    {.name = "asr",
+     .alias = "a",
+     .target = PaletteKind::Asr,
+     .title_msgid = "ASR",
+     .desc_msgid = "Switch ASR provider or model"},
+    {.name = "scene",
+     .alias = "s",
+     .target = PaletteKind::Scene,
+     .title_msgid = "Scene",
+     .desc_msgid = "Switch dictation scene"},
+    {.name = "proc",
+     .alias = "p",
+     .target = PaletteKind::Process,
+     .title_msgid = "Process",
+     .desc_msgid = "Manage client processes"},
 };
 
 struct ParsedQuery {
@@ -264,6 +280,9 @@ void AppendClientGroup(const std::vector<ClientSpec>& clients, bool is_trigger,
       status += _(" [autostart]");
     }
     const std::string tag = is_trigger ? _("[Trigger]") : _("[Receiver]");
+    std::string text = tag;
+    text += ' ';
+    text += title;
     std::string search_text = client.id;
     search_text += ' ';
     search_text += title;
@@ -272,7 +291,7 @@ void AppendClientGroup(const std::vector<ClientSpec>& clients, bool is_trigger,
         .kind = PaletteKind::Process,
         .id = client.id,
         .title = title,
-        .text = tag + " " + title,
+        .text = std::move(text),
         .comment = std::move(status),
         .search_text = std::move(search_text),
         .provider_id = {},

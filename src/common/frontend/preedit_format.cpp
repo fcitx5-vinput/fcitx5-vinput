@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <string>
+#include <string_view>
 #include <unicodelib.h>
 #include <unicodelib_encodings.h>
 #include <vector>
 
+#include "common/dbus/dbus_interface.h"
 #include "common/i18n.h"
 
 namespace vinput::frontend {
@@ -25,7 +28,7 @@ std::vector<GraphemeSpan> ExtractGraphemes(const std::u32string& u32) {
     const auto len = unicode::grapheme_length(u32.data() + idx, u32.size() - idx);
     const auto width = static_cast<std::size_t>(
         std::max(0, unicode::width(u32.data() + idx, len, unicode::AmbiguousWidth::Wide)));
-    spans.push_back({idx, len, width});
+    spans.push_back(GraphemeSpan{.start = idx, .length = len, .width = width});
     idx += len;
   }
   return spans;
