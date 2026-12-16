@@ -12,23 +12,15 @@ set(VINPUT_FCITX4_CONFIGDESC_DIR
 )
 
 add_library(
-  fcitx4-vinput MODULE
-  dbus_client.cpp
-  fcitx4_config.cpp
-  palette.cpp
-  vinput_module.cpp
+  fcitx4-vinput MODULE config/fcitx4_config.cpp core/vinput_module.cpp dbus/dbus_client.cpp
+                       input/key_filter.cpp menu/menu_view.cpp
 )
 
-set_target_properties(
-  fcitx4-vinput
-  PROPERTIES
-    PREFIX ""
-    OUTPUT_NAME "fcitx-vinput"
-)
+set_target_properties(fcitx4-vinput PROPERTIES PREFIX "" OUTPUT_NAME "fcitx-vinput")
 
 target_include_directories(fcitx4-vinput PRIVATE "${CMAKE_SOURCE_DIR}/src")
 
-target_link_libraries(fcitx4-vinput PRIVATE config PkgConfig::FCITX4 PkgConfig::SDBUS)
+target_link_libraries(fcitx4-vinput PRIVATE config frontend PkgConfig::FCITX4 PkgConfig::SDBUS)
 
 install(
   TARGETS fcitx4-vinput

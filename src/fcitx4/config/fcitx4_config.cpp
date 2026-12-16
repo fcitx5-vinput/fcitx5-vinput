@@ -1,4 +1,4 @@
-#include "fcitx4/fcitx4_config.h"
+#include "fcitx4/config/fcitx4_config.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -8,6 +8,8 @@
 namespace vinput::fcitx4 {
 
 namespace {
+
+using vinput::frontend::TriggerMode;
 
 constexpr const char* kConfigDescFile = "fcitx-vinput.desc";
 constexpr const char* kConfigUserFile = "fcitx-vinput.config";

@@ -1,4 +1,4 @@
-#include "fcitx4/dbus_client.h"
+#include "fcitx4/dbus/dbus_client.h"
 
 #include <algorithm>
 #include <cstring>
