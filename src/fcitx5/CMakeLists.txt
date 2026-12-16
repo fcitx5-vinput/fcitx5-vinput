@@ -4,8 +4,7 @@ find_package(Fcitx5ModuleNotifications REQUIRED)
 
 add_library(
   addon_core OBJECT config/vinput_config.cpp core/vinput.cpp core/context_writer.cpp
-                    dbus/vinput_dbus.cpp input/vinput_keyevent.cpp menu/palette_command.cpp
-                    menu/vinput_menu.cpp
+                    dbus/vinput_dbus.cpp input/vinput_keyevent.cpp menu/vinput_menu.cpp
 )
 
 set_target_properties(addon_core PROPERTIES POSITION_INDEPENDENT_CODE ON)

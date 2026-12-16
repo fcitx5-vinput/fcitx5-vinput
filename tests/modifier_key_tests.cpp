@@ -29,12 +29,12 @@
 #include <vector>
 
 #include "common/asr/recognition_result.h"
+#include "common/frontend/palette_session.h"
 #include "common/json/json_access.h"
 #include "common/utils/path_utils.h"
 
 #include "config/vinput_config.h"
 #include "core/vinput.h"
-#include "menu/palette_command.h"
 #include "scoped_xdg_config.h"
 
 namespace {
@@ -453,23 +453,23 @@ void TestLifetimeTokenUafGuard(fcitx::Instance& instance) {
 
 void TestPaletteItemNotificationTitleAndProcMenu(TestInputContext& ic, VinputEngine& engine) {
   std::cout << "--- 8. Testing PaletteItemNotificationTitle & /proc Title Resolution (#727) ---\n";
-  PaletteItem client_item;
+  vinput::frontend::PaletteItem client_item;
   client_item.id = "trigger.vinput.web_remote";
   client_item.title = "Web Remote";
   client_item.text = "[Trigger] Web Remote";
-  expect(PaletteItemNotificationTitle(client_item) == "Web Remote",
-         "PaletteItemNotificationTitle must prefer title over id and prefixed text");
+  expect(vinput::frontend::PaletteItemDisplayTitle(client_item) == "Web Remote",
+         "PaletteItemDisplayTitle must prefer title over id and prefixed text");
 
-  PaletteItem text_fallback;
+  vinput::frontend::PaletteItem text_fallback;
   text_fallback.id = "scene.custom";
   text_fallback.text = "Custom Scene";
-  expect(PaletteItemNotificationTitle(text_fallback) == "Custom Scene",
-         "PaletteItemNotificationTitle must fall back to text when title is empty");
+  expect(vinput::frontend::PaletteItemDisplayTitle(text_fallback) == "Custom Scene",
+         "PaletteItemDisplayTitle must fall back to text when title is empty");
 
-  PaletteItem id_fallback;
+  vinput::frontend::PaletteItem id_fallback;
   id_fallback.id = "raw.id";
-  expect(PaletteItemNotificationTitle(id_fallback) == "raw.id",
-         "PaletteItemNotificationTitle must fall back to id when title and text are empty");
+  expect(vinput::frontend::PaletteItemDisplayTitle(id_fallback) == "raw.id",
+         "PaletteItemDisplayTitle must fall back to id when title and text are empty");
 
   const vinput::test::ScopedXdgConfigDir xdg("vinput_test_addon_i18n");
   vinput::test::ScopedXdgConfigDir::WriteLocalI18n(
