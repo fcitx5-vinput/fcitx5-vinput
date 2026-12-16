@@ -2,10 +2,17 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
+#include <cstdint>
 #include <fmt/printf.h>
 #include <sstream>
+#include <string>
+#include <string_view>
+#include <sys/types.h>
 #include <unordered_map>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include "config.h"
 #if VINPUT_ENABLE_LOCAL_ASR
@@ -13,7 +20,9 @@
 #endif
 #include "common/client/client_manager.h"
 #include "common/config/core_config.h"
+#include "common/config/core_config_types.h"
 #include "common/config/core_config_view.h"
+#include "common/dbus/dbus_interface.h"
 #include "common/i18n.h"
 #include "common/llm/provider_model_cache.h"
 #include "common/registry/registry_i18n.h"
@@ -109,12 +118,13 @@ bool IsVisible(const PaletteItem& item, const ParsedQuery& parsed, std::string_v
     if (raw_query.empty()) {
       return true;
     }
-    return parsed.slash_mode && !parsed.command && MatchesAllTerms(item.search_text, parsed.terms);
+    return parsed.slash_mode && parsed.command == nullptr &&
+           MatchesAllTerms(item.search_text, parsed.terms);
   }
   if (raw_query.empty()) {
     return false;
   }
-  if (parsed.command) {
+  if (parsed.command != nullptr) {
     return item.kind == parsed.command->target && MatchesAllTerms(item.search_text, parsed.terms);
   }
   return !parsed.slash_mode && MatchesAllTerms(item.search_text, parsed.terms);
@@ -194,13 +204,17 @@ void AppendAsrItems(const CoreConfig& config, const vinput::registry::I18nMap& i
     }
     const bool active = (pid == config.asr.activeProvider);
     const std::string title = vinput::registry::LookupTitle(i18n_map, pid);
+    std::string search_text = pid;
+    search_text += ' ';
+    search_text += title;
+    search_text += " asr";
     items->push_back(PaletteItem{
         .kind = PaletteKind::Asr,
         .id = pid,
         .title = title,
         .text = title,
         .comment = active ? _("ASR *") : _("ASR"),
-        .search_text = pid + " " + title + " asr",
+        .search_text = std::move(search_text),
         .provider_id = pid,
         .model_id = {},
         .command_token = {},
@@ -250,13 +264,17 @@ void AppendClientGroup(const std::vector<ClientSpec>& clients, bool is_trigger,
       status += _(" [autostart]");
     }
     const std::string tag = is_trigger ? _("[Trigger]") : _("[Receiver]");
+    std::string search_text = client.id;
+    search_text += ' ';
+    search_text += title;
+    search_text += is_trigger ? " trigger proc" : " receiver proc";
     items->push_back(PaletteItem{
         .kind = PaletteKind::Process,
         .id = client.id,
         .title = title,
         .text = tag + " " + title,
         .comment = std::move(status),
-        .search_text = client.id + " " + title + (is_trigger ? " trigger proc" : " receiver proc"),
+        .search_text = std::move(search_text),
         .provider_id = {},
         .model_id = {},
         .command_token = {},
@@ -295,7 +313,10 @@ PaletteActionOutcome ExecuteAsr(const PaletteItem& item, const PaletteBackendOps
       return PaletteError{reload_err.empty() ? _("Failed to reload ASR backend.") : reload_err};
     }
   }
-  return PaletteDone{fmt::sprintf(_("ASR switch requested for '%s'."), display_title.c_str()), {}};
+  return PaletteDone{
+      .message = fmt::sprintf(_("ASR switch requested for '%s'."), display_title.c_str()),
+      .updated_scene = {},
+  };
 }
 
 PaletteActionOutcome ExecuteProcess(const PaletteItem& item, const PaletteBackendOps& ops) {
@@ -311,14 +332,20 @@ PaletteActionOutcome ExecuteProcess(const PaletteItem& item, const PaletteBacken
   std::string err;
   if (running) {
     if (!ops.stop_client || !ops.stop_client(item.id, &err)) {
-      return PaletteError{err.empty() ? _("Failed to stop client.") : err};
+      return PaletteError{.message = err.empty() ? _("Failed to stop client.") : err};
     }
-    return PaletteDone{fmt::sprintf(_("Client '%s' stopped."), display_title.c_str()), {}};
+    return PaletteDone{
+        .message = fmt::sprintf(_("Client '%s' stopped."), display_title.c_str()),
+        .updated_scene = {},
+    };
   }
   if (!ops.start_client || !ops.start_client(item.id, &err)) {
-    return PaletteError{err.empty() ? _("Failed to start client.") : err};
+    return PaletteError{.message = err.empty() ? _("Failed to start client.") : err};
   }
-  return PaletteDone{fmt::sprintf(_("Client '%s' started."), display_title.c_str()), {}};
+  return PaletteDone{
+      .message = fmt::sprintf(_("Client '%s' started."), display_title.c_str()),
+      .updated_scene = {},
+  };
 }
 
 } // namespace
@@ -361,7 +388,7 @@ void PaletteSession::ReloadFromConfig(
   AppendSceneItems(config, &items_);
 
   std::unordered_map<std::string, vinput::dbus::ClientStatus> status_map;
-  if (cached_statuses) {
+  if (cached_statuses != nullptr) {
     for (const auto& st : *cached_statuses) {
       status_map.emplace(st.id, st);
     }
@@ -409,8 +436,8 @@ int PaletteSession::ActiveVisibleIndex() const noexcept {
 
 std::string PaletteSession::MenuTitle() const {
   const ParsedQuery parsed = ParseQuery(query_);
-  if (parsed.command) {
-    const std::string title = _(parsed.command->title_msgid);
+  if (parsed.command != nullptr) {
+    std::string title = _(parsed.command->title_msgid);
     if (!parsed.terms.empty()) {
       return title + ": " + parsed.terms;
     }
@@ -425,42 +452,46 @@ std::string PaletteSession::MenuTitle() const {
 PaletteActionOutcome PaletteSession::ExecuteVisible(std::size_t visible_index,
                                                     const PaletteBackendOps& ops) const {
   const PaletteItem* item = VisibleItem(visible_index);
-  if (!item) {
-    return PaletteDone{};
+  if (item == nullptr) {
+    return PaletteDone{.message = {}, .updated_scene = {}};
   }
   switch (item->kind) {
   case PaletteKind::CommandEntry:
-    return PaletteContinueQuery{"/" + item->command_token + " "};
+    return PaletteContinueQuery{.next_query = "/" + item->command_token + " "};
   case PaletteKind::Asr:
     return ExecuteAsr(*item, ops);
   case PaletteKind::Scene: {
     auto config = LoadCoreConfig();
     config.scenes.activeScene = item->id;
     if (!SaveCoreConfig(config)) {
-      return PaletteError{_("Failed to save scene config.")};
+      return PaletteError{.message = _("Failed to save scene config.")};
     }
     return PaletteDone{
-        fmt::sprintf(_("Scene switched to '%s'."), PaletteItemDisplayTitle(*item).c_str()),
-        item->id};
+        .message =
+            fmt::sprintf(_("Scene switched to '%s'."), PaletteItemDisplayTitle(*item).c_str()),
+        .updated_scene = item->id,
+    };
   }
   case PaletteKind::CommandModel: {
     auto config = LoadCoreConfig();
     std::string err;
     if (!vinput::llm::SetActiveCommandModel(&config, item->provider_id, item->model_id, &err)) {
-      return PaletteError{err.empty() ? _("Failed to set command model.") : err};
+      return PaletteError{.message = err.empty() ? _("Failed to set command model.") : err};
     }
-    return PaletteDone{fmt::sprintf(_("Command model set to '%s / %s'."), item->provider_id.c_str(),
-                                    item->model_id.c_str()),
-                       {}};
+    return PaletteDone{
+        .message = fmt::sprintf(_("Command model set to '%s / %s'."), item->provider_id.c_str(),
+                                item->model_id.c_str()),
+        .updated_scene = {},
+    };
   }
   case PaletteKind::Process:
     return ExecuteProcess(*item, ops);
   }
-  return PaletteDone{};
+  return PaletteDone{.message = {}, .updated_scene = {}};
 }
 
 void PopLastUtf8Char(std::string* text) {
-  if (!text || text->empty()) {
+  if (text == nullptr || text->empty()) {
     return;
   }
   std::size_t pos = text->size();
@@ -474,7 +505,7 @@ void PopLastUtf8Char(std::string* text) {
 }
 
 void AppendCodepointUtf8(std::uint32_t cp, std::string* out) {
-  if (!out || cp < 0x20U || cp == 0x7FU || cp > 0x10FFFFU) {
+  if (out == nullptr || cp < 0x20U || cp == 0x7FU || cp > 0x10FFFFU) {
     return;
   }
   if (cp <= 0x7FU) {

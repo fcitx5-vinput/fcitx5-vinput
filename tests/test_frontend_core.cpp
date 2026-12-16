@@ -2,11 +2,14 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <variant>
 
 #include "common/config/core_config_types.h"
+#include "common/dbus/dbus_interface.h"
 #include "common/frontend/palette_core.h"
 #include "common/frontend/preedit_format.h"
 #include "common/frontend/tap_hold.h"
+#include "common/scene/postprocess_scene.h"
 
 namespace {
 
@@ -49,17 +52,17 @@ void TestResolveLocalProviderId() {
 
   LocalAsrProvider custom;
   custom.id = "my-local-asr";
-  cfg.asr.providers.push_back(custom);
+  cfg.asr.providers.emplace_back(custom);
   Expect(ResolveLocalAsrProviderId(cfg) == "my-local-asr",
          "Custom local ASR provider ID must be preserved");
 }
 
 void TestPaletteFilteringAndCommandEntry() {
   CoreConfig cfg;
-  SceneConfig s1;
+  vinput::scene::Definition s1;
   s1.id = "raw";
   s1.label = "Raw";
-  SceneConfig s2;
+  vinput::scene::Definition s2;
   s2.id = "polish";
   s2.label = "Polish Notes";
   cfg.scenes.definitions = {s1, s2};

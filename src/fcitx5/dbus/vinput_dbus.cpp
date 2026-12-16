@@ -80,6 +80,7 @@ std::string DaemonNotRespondingPreeditText() {
 }
 
 using vinput::frontend::ComposeLivePreedit;
+using vinput::frontend::LimitPreviewText;
 
 std::string RenderMethodCallFailure(std::string_view error_name, std::string_view error_message,
                                     std::string fallback) {
