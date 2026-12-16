@@ -1,8 +1,14 @@
-#include "ibus/dbus_client.h"
+#include "ibus/dbus/dbus_client.h"
 
+#include <cstdint>
 #include <cstring>
+#include <gio/gio.h>
+#include <glib.h>
+#include <string>
 #include <utility>
+#include <vector>
 
+#include "common/dbus/dbus_interface.h"
 #include "common/runtime/runtime_defaults.h"
 
 namespace vinput::ibus {
@@ -10,12 +16,45 @@ namespace vinput::ibus {
 namespace {
 
 std::string ExtractSingleString(GVariant* parameters) {
-  if (!parameters || !g_variant_is_of_type(parameters, G_VARIANT_TYPE("(s)"))) {
+  if (parameters == nullptr || g_variant_is_of_type(parameters, G_VARIANT_TYPE("(s)")) == FALSE) {
     return {};
   }
   const gchar* text = nullptr;
   g_variant_get(parameters, "(&s)", &text);
-  return text ? std::string(text) : std::string();
+  return text != nullptr ? std::string(text) : std::string();
+}
+
+bool ParseClientStatusesVariant(GVariant* result,
+                                std::vector<vinput::dbus::ClientStatus>* statuses) {
+  if (result == nullptr || statuses == nullptr ||
+      g_variant_is_of_type(result, G_VARIANT_TYPE("(a(sbx))")) == FALSE) {
+    return false;
+  }
+  GVariantIter* iter = nullptr;
+  g_variant_get(result, "(a(sbx))", &iter);
+  if (iter == nullptr) {
+    return false;
+  }
+  std::vector<vinput::dbus::ClientStatus> parsed;
+  const gchar* id = nullptr;
+  gboolean running = FALSE;
+  gint64 pid = -1;
+  while (g_variant_iter_loop(iter, "(&sbx)", &id, &running, &pid) != FALSE) {
+    parsed.push_back(vinput::dbus::ClientStatus{
+        .id = id != nullptr ? std::string(id) : std::string(),
+        .running = running != FALSE,
+        .pid = static_cast<std::int64_t>(pid),
+    });
+  }
+  g_variant_iter_free(iter);
+  *statuses = std::move(parsed);
+  return true;
+}
+
+void UnrefFloating(GVariant* parameters) {
+  if (parameters != nullptr) {
+    g_variant_unref(g_variant_ref_sink(parameters));
+  }
 }
 
 } // namespace
@@ -27,15 +66,17 @@ DbusClient::~DbusClient() {
 }
 
 bool DbusClient::Connect() {
-  if (connection_) {
+  if (connection_ != nullptr) {
     return true;
   }
 
   GError* error = nullptr;
   connection_ = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
-  if (!connection_) {
-    std::string msg = error && error->message ? error->message : "Failed to connect session bus";
-    if (error) {
+  if (connection_ == nullptr) {
+    const std::string msg = (error != nullptr && error->message != nullptr)
+                                ? error->message
+                                : "Failed to connect session bus";
+    if (error != nullptr) {
       g_error_free(error);
     }
     ReportError(msg);
@@ -51,12 +92,12 @@ bool DbusClient::Connect() {
 }
 
 void DbusClient::Disconnect() {
-  if (cancellable_) {
+  if (cancellable_ != nullptr) {
     g_cancellable_cancel(cancellable_);
     g_object_unref(cancellable_);
     cancellable_ = nullptr;
   }
-  if (connection_) {
+  if (connection_ != nullptr) {
     if (signal_sub_id_ != 0) {
       g_dbus_connection_signal_unsubscribe(connection_, signal_sub_id_);
       signal_sub_id_ = 0;
@@ -94,12 +135,48 @@ void DbusClient::QueryStatus() {
   CallAsync(vinput::dbus::kMethodGetStatus, nullptr, &DbusClient::OnGetStatusFinished);
 }
 
+void DbusClient::QueryClientStatuses() {
+  CallAsync(vinput::dbus::kMethodGetClientStatuses, nullptr,
+            &DbusClient::OnGetClientStatusesFinished);
+}
+
+bool DbusClient::ReloadAsrBackend(std::string* error) {
+  return CallSync(vinput::dbus::kMethodReloadAsrBackend, nullptr, error);
+}
+
+bool DbusClient::StartClient(const std::string& client_id, std::string* error) {
+  return CallSync(vinput::dbus::kMethodStartClient, g_variant_new("(s)", client_id.c_str()), error);
+}
+
+bool DbusClient::StopClient(const std::string& client_id, std::string* error) {
+  return CallSync(vinput::dbus::kMethodStopClient, g_variant_new("(s)", client_id.c_str()), error);
+}
+
+bool DbusClient::GetClientStatuses(std::vector<vinput::dbus::ClientStatus>* statuses) {
+  if (statuses == nullptr || !Connect()) {
+    return false;
+  }
+  GError* error = nullptr;
+  GVariant* result = g_dbus_connection_call_sync(
+      connection_, vinput::dbus::kBusName, vinput::dbus::kObjectPath, vinput::dbus::kInterface,
+      vinput::dbus::kMethodGetClientStatuses, nullptr, G_VARIANT_TYPE("(a(sbx))"),
+      G_DBUS_CALL_FLAGS_NONE, static_cast<gint>(vinput::runtime::kDbusCallTimeoutMs), cancellable_,
+      &error);
+  if (result == nullptr) {
+    if (error != nullptr) {
+      g_error_free(error);
+    }
+    return false;
+  }
+  const bool ok = ParseClientStatusesVariant(result, statuses);
+  g_variant_unref(result);
+  return ok;
+}
+
 void DbusClient::CallAsync(const char* method_name, GVariant* parameters,
                            GAsyncReadyCallback callback) {
   if (!Connect()) {
-    if (parameters) {
-      g_variant_unref(g_variant_ref_sink(parameters));
-    }
+    UnrefFloating(parameters);
     return;
   }
 
@@ -109,12 +186,38 @@ void DbusClient::CallAsync(const char* method_name, GVariant* parameters,
       static_cast<gint>(vinput::runtime::kDbusCallTimeoutMs), cancellable_, callback, this);
 }
 
+bool DbusClient::CallSync(const char* method_name, GVariant* parameters, std::string* error) {
+  if (!Connect()) {
+    UnrefFloating(parameters);
+    if (error != nullptr) {
+      *error = "D-Bus connection unavailable";
+    }
+    return false;
+  }
+  GError* gerr = nullptr;
+  GVariant* result = g_dbus_connection_call_sync(
+      connection_, vinput::dbus::kBusName, vinput::dbus::kObjectPath, vinput::dbus::kInterface,
+      method_name, parameters, nullptr, G_DBUS_CALL_FLAGS_NONE,
+      static_cast<gint>(vinput::runtime::kDbusCallTimeoutMs), cancellable_, &gerr);
+  if (result == nullptr) {
+    if (error != nullptr) {
+      *error = (gerr != nullptr && gerr->message != nullptr) ? gerr->message : "D-Bus call failed";
+    }
+    if (gerr != nullptr) {
+      g_error_free(gerr);
+    }
+    return false;
+  }
+  g_variant_unref(result);
+  return true;
+}
+
 void DbusClient::OnSignalReceived(GDBusConnection* /*connection*/, const gchar* /*sender_name*/,
                                   const gchar* /*object_path*/, const gchar* /*interface_name*/,
                                   const gchar* signal_name, GVariant* parameters,
                                   gpointer user_data) {
   auto* self = static_cast<DbusClient*>(user_data);
-  if (self && signal_name) {
+  if (self != nullptr && signal_name != nullptr) {
     self->HandleSignal(signal_name, parameters);
   }
 }
@@ -145,15 +248,15 @@ void DbusClient::OnAsyncCallFinished(GObject* source_object, GAsyncResult* res,
   auto* self = static_cast<DbusClient*>(user_data);
   GError* error = nullptr;
   GVariant* result = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source_object), res, &error);
-  if (result) {
+  if (result != nullptr) {
     g_variant_unref(result);
     return;
   }
-  if (error) {
+  if (error != nullptr) {
     const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
-    std::string msg = error->message ? error->message : "D-Bus call failed";
+    const std::string msg = error->message != nullptr ? error->message : "D-Bus call failed";
     g_error_free(error);
-    if (!cancelled && self) {
+    if (!cancelled && self != nullptr) {
       self->ReportError(msg);
     }
   }
@@ -164,12 +267,12 @@ void DbusClient::OnGetStatusFinished(GObject* source_object, GAsyncResult* res,
   auto* self = static_cast<DbusClient*>(user_data);
   GError* error = nullptr;
   GVariant* result = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source_object), res, &error);
-  if (!result) {
-    if (error) {
+  if (result == nullptr) {
+    if (error != nullptr) {
       const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
-      std::string msg = error->message ? error->message : "GetStatus failed";
+      const std::string msg = error->message != nullptr ? error->message : "GetStatus failed";
       g_error_free(error);
-      if (!cancelled && self) {
+      if (!cancelled && self != nullptr) {
         self->ReportError(msg);
       }
     }
@@ -178,9 +281,28 @@ void DbusClient::OnGetStatusFinished(GObject* source_object, GAsyncResult* res,
 
   const std::string status_str = ExtractSingleString(result);
   g_variant_unref(result);
-  if (self && self->pending_status_query_epoch_ == self->status_epoch_ &&
+  if (self != nullptr && self->pending_status_query_epoch_ == self->status_epoch_ &&
       self->callbacks_.on_status_changed) {
     self->callbacks_.on_status_changed(vinput::dbus::StringToStatus(status_str));
+  }
+}
+
+void DbusClient::OnGetClientStatusesFinished(GObject* source_object, GAsyncResult* res,
+                                             gpointer user_data) {
+  auto* self = static_cast<DbusClient*>(user_data);
+  GError* error = nullptr;
+  GVariant* result = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source_object), res, &error);
+  if (result == nullptr) {
+    if (error != nullptr) {
+      g_error_free(error);
+    }
+    return;
+  }
+  std::vector<vinput::dbus::ClientStatus> statuses;
+  const bool ok = ParseClientStatusesVariant(result, &statuses);
+  g_variant_unref(result);
+  if (ok && self != nullptr && self->callbacks_.on_client_statuses) {
+    self->callbacks_.on_client_statuses(statuses);
   }
 }
 

@@ -13,7 +13,7 @@
 #include "common/i18n.h"
 #include "common/scene/postprocess_scene.h"
 
-#include "ibus/dbus_client.h"
+#include "ibus/dbus/dbus_client.h"
 
 namespace {
 
