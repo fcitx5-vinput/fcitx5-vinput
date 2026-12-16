@@ -9,6 +9,7 @@
 #include "common/asr/recognition_result.h"
 #include "common/config/core_config.h"
 #include "common/dbus/dbus_interface.h"
+#include "common/frontend/preedit_format.h"
 #include "common/i18n.h"
 #include "common/scene/postprocess_scene.h"
 
@@ -33,24 +34,7 @@ bool IsActiveStatus(Status status) {
   return status != Status::Idle && status != Status::Error;
 }
 
-const char* StatusPreeditText(Status status, bool command_mode) {
-  switch (status) {
-  case Status::Starting:
-    return _("... Starting ...");
-  case Status::Recording:
-    return command_mode ? _("... Commanding ...") : _("... Recording ...");
-  case Status::Stopping:
-  case Status::Inferring:
-    return _("... Recognizing ...");
-  case Status::Postprocessing:
-    return command_mode ? _("... Applying command ... (Esc: Cancel)")
-                        : _("... Postprocessing ... (Enter: Use raw ASR text, Esc: Cancel)");
-  case Status::Idle:
-  case Status::Error:
-    return "";
-  }
-  return "";
-}
+using vinput::frontend::StatusPreeditText;
 
 std::string ExtractSelectedText(IBusEngine* engine) {
   IBusText* text = nullptr;
