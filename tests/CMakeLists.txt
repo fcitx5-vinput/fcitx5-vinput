@@ -60,6 +60,7 @@ vinput_add_test(test_model_manager)
 vinput_add_test(test_registry_archive)
 vinput_add_test(test_locale_utils)
 vinput_add_test(test_logging)
+vinput_add_test(test_frontend_core LIBS frontend)
 vinput_add_test(test_audio_realtime_queue LIBS readerwriterqueue::readerwriterqueue)
 
 # 1. CLI utility tests
@@ -96,11 +97,7 @@ target_compile_definitions(test_config_migration PRIVATE CMAKE_SOURCE_DIR_STR="$
 
 # 1. GUI utility tests (optional on Qt5/Qt6)
 vinput_add_test(
-  test_im_env
-  SOURCES
-  test_im_env.cpp
-  ${CMAKE_SOURCE_DIR}/src/gui/utils/im_env.cpp
-  LIBS
+  test_im_env SOURCES test_im_env.cpp ${CMAKE_SOURCE_DIR}/src/gui/utils/im_env.cpp LIBS
   PkgConfig::SDBUS
 )
 target_include_directories(test_im_env PRIVATE ${CMAKE_SOURCE_DIR}/src/gui)
