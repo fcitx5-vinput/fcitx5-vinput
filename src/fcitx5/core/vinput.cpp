@@ -369,6 +369,9 @@ void VinputEngine::applySettings() {
   max_streaming_display_width_ = config_.maxStreamingDisplayWidth.value();
   reloadSceneConfig();
   reloadPaletteItems();
+  if (palette_menu_visible_ && palette_menu_ic_ != nullptr) {
+    rebuildPaletteMenu(palette_menu_ic_);
+  }
 }
 
 void VinputEngine::reloadSceneConfig() {
