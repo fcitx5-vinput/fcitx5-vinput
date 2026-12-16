@@ -43,6 +43,13 @@ struct VinputModule {
   bool menu_key_pending = false;
   std::uint32_t pending_cancel_idle = 0;
   uint64_t dbus_timeout_id = 0;
+
+  void ResetHotkeyState() noexcept {
+    hotkey_held = false;
+    tap_pending_start = false;
+    active_hotkey = ActiveHotkey::None;
+    active_hotkey_sym = FcitxKey_None;
+  }
 };
 
 bool IsActiveStatus(vinput::dbus::Status status);

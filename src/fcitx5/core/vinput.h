@@ -70,8 +70,19 @@ public:
 
   [[nodiscard]] static constexpr TapHoldAction
   EvaluateTapHoldTiming(TriggerMode mode, std::chrono::steady_clock::duration duration) noexcept {
-    return vinput::frontend::EvaluateTapHoldTiming(static_cast<vinput::frontend::TriggerMode>(mode),
-                                                   duration);
+    vinput::frontend::TriggerMode mapped = vinput::frontend::TriggerMode::Both;
+    switch (mode) {
+    case TriggerMode::Tap:
+      mapped = vinput::frontend::TriggerMode::Tap;
+      break;
+    case TriggerMode::Hold:
+      mapped = vinput::frontend::TriggerMode::Hold;
+      break;
+    case TriggerMode::Both:
+      mapped = vinput::frontend::TriggerMode::Both;
+      break;
+    }
+    return vinput::frontend::EvaluateTapHoldTiming(mapped, duration);
   }
 
   void handleRecognitionPartial(const std::string& transcript_text);

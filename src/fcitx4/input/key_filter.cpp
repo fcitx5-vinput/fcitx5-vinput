@@ -87,10 +87,7 @@ boolean HandleMenuTriggerPress(VinputModule* mod, FcitxKeySym sym, unsigned int 
 
 boolean HandleSessionInterruptKey(VinputModule* mod, FcitxKeySym sym, INPUT_RETURN_VALUE* ret_val) {
   if (mod->tap_pending_start) {
-    mod->hotkey_held = false;
-    mod->tap_pending_start = false;
-    mod->active_hotkey = ActiveHotkey::None;
-    mod->active_hotkey_sym = FcitxKey_None;
+    mod->ResetHotkeyState();
     return false;
   }
   if (sym == FcitxKey_Escape && (mod->owns_session || mod->hotkey_held)) {

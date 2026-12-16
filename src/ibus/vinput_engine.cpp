@@ -256,7 +256,7 @@ void HandleRecognitionPartial(IBusVinputEngine* self, const std::string& text) {
     return;
   }
   if (!text.empty()) {
-    UpdatePreedit(IBUS_ENGINE(self), text);
+    UpdatePreedit(IBUS_ENGINE(self), vinput::frontend::ComposeLivePreedit(text, {}, 60));
   }
 }
 

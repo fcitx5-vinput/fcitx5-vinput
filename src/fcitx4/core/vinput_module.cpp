@@ -78,9 +78,7 @@ void HandleStatusChanged(VinputModule* mod, Status status) {
   mod->status = status;
   if (!IsActiveStatus(status)) {
     if (!mod->tap_pending_start) {
-      mod->hotkey_held = false;
-      mod->active_hotkey = ActiveHotkey::None;
-      mod->active_hotkey_sym = FcitxKey_None;
+      mod->ResetHotkeyState();
     }
     mod->command_mode = false;
     mod->owns_session = false;
@@ -104,10 +102,7 @@ void HandleRecognitionResult(VinputModule* mod, const std::string& payload) {
     return;
   }
   const bool should_commit = mod->expecting_result;
-  mod->hotkey_held = false;
-  mod->tap_pending_start = false;
-  mod->active_hotkey = ActiveHotkey::None;
-  mod->active_hotkey_sym = FcitxKey_None;
+  mod->ResetHotkeyState();
   mod->command_mode = false;
   mod->expecting_result = false;
   mod->owns_session = false;
@@ -127,10 +122,7 @@ void HandleDaemonError(VinputModule* mod, const std::string& message) {
   if (!mod) {
     return;
   }
-  mod->hotkey_held = false;
-  mod->tap_pending_start = false;
-  mod->active_hotkey = ActiveHotkey::None;
-  mod->active_hotkey_sym = FcitxKey_None;
+  mod->ResetHotkeyState();
   mod->command_mode = false;
   mod->expecting_result = false;
   mod->owns_session = false;
@@ -342,9 +334,7 @@ void CancelActiveSession(VinputModule* mod, bool commit_raw_text, bool force_can
     UpdatePreedit(mod->instance, {});
   }
   if ((owns_active || force_cancel_daemon) && (IsActiveStatus(mod->status) || mod->hotkey_held)) {
-    mod->hotkey_held = false;
-    mod->active_hotkey = ActiveHotkey::None;
-    mod->active_hotkey_sym = FcitxKey_None;
+    mod->ResetHotkeyState();
     mod->command_mode = false;
     mod->owns_session = commit_raw_text;
     mod->expecting_result = commit_raw_text;
