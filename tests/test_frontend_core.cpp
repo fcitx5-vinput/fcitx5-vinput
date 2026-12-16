@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <iostream>
 #include <optional>
+#include <stdlib.h>
 #include <string>
 #include <system_error>
 #include <unistd.h>
@@ -113,6 +114,8 @@ public:
 
   ScopedTempXdgEnv(const ScopedTempXdgEnv&) = delete;
   ScopedTempXdgEnv& operator=(const ScopedTempXdgEnv&) = delete;
+  ScopedTempXdgEnv(ScopedTempXdgEnv&&) = delete;
+  ScopedTempXdgEnv& operator=(ScopedTempXdgEnv&&) = delete;
 
 private:
   static void SaveAndSet(const char* name, const std::string& value,
