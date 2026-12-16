@@ -144,11 +144,25 @@ void AppendModelItems(const CoreConfig& config, std::vector<PaletteItem>* items)
   }
 }
 
+#if VINPUT_ENABLE_LOCAL_ASR
+std::string ResolveLocalProviderId(const CoreConfig& config) {
+  for (const auto& prov : config.asr.providers) {
+    if (const auto* local = std::get_if<LocalAsrProvider>(&prov)) {
+      if (!local->id.empty()) {
+        return local->id;
+      }
+    }
+  }
+  return "sherpa-onnx";
+}
+#endif
+
 void AppendAsrItems(const CoreConfig& config, const vinput::registry::I18nMap& i18n_map,
                     std::vector<PaletteItem>* items) {
 #if VINPUT_ENABLE_LOCAL_ASR
+  const std::string local_provider_id = ResolveLocalProviderId(config);
   const bool local_active =
-      config.asr.activeProvider.empty() || config.asr.activeProvider == "sherpa-onnx";
+      config.asr.activeProvider.empty() || config.asr.activeProvider == local_provider_id;
   const ModelManager model_mgr;
   for (const auto& m : model_mgr.ListDetailed(CoreConfigView(config).PreferredLocalModel())) {
     if (m.state == ModelState::Broken) {
@@ -163,7 +177,7 @@ void AppendAsrItems(const CoreConfig& config, const vinput::registry::I18nMap& i
         .text = display,
         .extra = active ? _("ASR *") : _("ASR"),
         .search_text = m.id + " " + display + " asr",
-        .provider_id = "sherpa-onnx",
+        .provider_id = local_provider_id,
         .model_id = m.id,
         .command_token = {},
         .active = active,
@@ -311,8 +325,56 @@ PaletteActionResult ExecuteProcess(const PaletteItem& item, DbusClient* dbus_cli
   return {true, false, {}, fmt::sprintf(_("Client '%s' started."), item.title.c_str()), {}};
 }
 
-std::vector<std::string_view> SplitUtf8Chars(std::string_view text) {
-  std::vector<std::string_view> chars;
+struct Utf8Glyph {
+  std::string_view slice;
+  int width = 1;
+};
+
+struct CodepointRange {
+  std::uint32_t lo;
+  std::uint32_t hi;
+};
+
+constexpr CodepointRange kWideRanges[] = {
+    {0x1100U, 0x115FU}, {0x2E80U, 0xA4CFU}, {0xAC00U, 0xD7A3U},
+    {0xF900U, 0xFAFFU}, {0xFE10U, 0xFE19U}, {0xFE30U, 0xFE6FU},
+    {0xFF00U, 0xFF60U}, {0xFFE0U, 0xFFE6U}, {0x20000U, 0x3FFFDU},
+};
+
+int CodepointDisplayWidth(std::uint32_t cp) noexcept {
+  if (cp == 0U) {
+    return 0;
+  }
+  for (const auto& r : kWideRanges) {
+    if (cp >= r.lo && cp <= r.hi) {
+      return 2;
+    }
+  }
+  return 1;
+}
+
+std::uint32_t DecodeUtf8Codepoint(std::string_view glyph) noexcept {
+  const auto b0 = static_cast<unsigned char>(glyph[0]);
+  if (glyph.size() == 1 || (b0 & 0x80U) == 0U) {
+    return b0;
+  }
+  if (glyph.size() == 2) {
+    return ((static_cast<std::uint32_t>(b0 & 0x1FU)) << 6U) |
+           static_cast<std::uint32_t>(static_cast<unsigned char>(glyph[1]) & 0x3FU);
+  }
+  if (glyph.size() == 3) {
+    return ((static_cast<std::uint32_t>(b0 & 0x0FU)) << 12U) |
+           ((static_cast<std::uint32_t>(static_cast<unsigned char>(glyph[1]) & 0x3FU)) << 6U) |
+           static_cast<std::uint32_t>(static_cast<unsigned char>(glyph[2]) & 0x3FU);
+  }
+  return ((static_cast<std::uint32_t>(b0 & 0x07U)) << 18U) |
+         ((static_cast<std::uint32_t>(static_cast<unsigned char>(glyph[1]) & 0x3FU)) << 12U) |
+         ((static_cast<std::uint32_t>(static_cast<unsigned char>(glyph[2]) & 0x3FU)) << 6U) |
+         static_cast<std::uint32_t>(static_cast<unsigned char>(glyph[3]) & 0x3FU);
+}
+
+std::vector<Utf8Glyph> SplitUtf8Glyphs(std::string_view text) {
+  std::vector<Utf8Glyph> glyphs;
   std::size_t i = 0;
   while (i < text.size()) {
     std::size_t len = 1;
@@ -325,10 +387,11 @@ std::vector<std::string_view> SplitUtf8Chars(std::string_view text) {
       len = 4;
     }
     len = std::min(len, text.size() - i);
-    chars.push_back(text.substr(i, len));
+    const std::string_view slice = text.substr(i, len);
+    glyphs.push_back({slice, CodepointDisplayWidth(DecodeUtf8Codepoint(slice))});
     i += len;
   }
-  return chars;
+  return glyphs;
 }
 
 bool IsItemVisible(const PaletteItem& item, const ParsedQuery& parsed, std::string_view raw_query) {
@@ -349,7 +412,7 @@ bool IsItemVisible(const PaletteItem& item, const ParsedQuery& parsed, std::stri
 
 } // namespace
 
-void PaletteState::Reload(DbusClient* dbus_client) {
+void PaletteState::Reload(const std::vector<vinput::dbus::ClientStatus>* cached_statuses) {
   items_.clear();
   AppendCommandEntries(&items_);
 
@@ -362,10 +425,9 @@ void PaletteState::Reload(DbusClient* dbus_client) {
   AppendSceneItems(config, &items_);
 
   std::unordered_map<std::string, vinput::dbus::ClientStatus> status_map;
-  std::vector<vinput::dbus::ClientStatus> statuses;
-  if (dbus_client && dbus_client->GetClientStatuses(&statuses)) {
-    for (auto& st : statuses) {
-      status_map.emplace(st.id, std::move(st));
+  if (cached_statuses) {
+    for (const auto& st : *cached_statuses) {
+      status_map.emplace(st.id, st);
     }
   }
   AppendClientGroup(config.triggers, true, status_map, i18n_map, &items_);
@@ -502,22 +564,39 @@ std::string FoldStreamingText(const std::string& text, int max_width) {
   if (max_width <= 3) {
     return text;
   }
-  const auto chars = SplitUtf8Chars(text);
-  const auto limit = static_cast<std::size_t>(max_width);
-  if (chars.size() <= limit) {
+  const auto glyphs = SplitUtf8Glyphs(text);
+  int total_width = 0;
+  for (const auto& g : glyphs) {
+    total_width += g.width;
+  }
+  if (total_width <= max_width) {
     return text;
   }
-  const std::size_t keep = limit - 3;
-  const std::size_t head_count = keep / 3;
-  const std::size_t tail_count = keep - head_count;
+  const int budget = max_width - 3;
+  const int head_budget = budget / 3;
+  const int tail_budget = budget - head_budget;
+
+  std::size_t head_end = 0;
+  int head_w = 0;
+  while (head_end < glyphs.size() && head_w + glyphs[head_end].width <= head_budget) {
+    head_w += glyphs[head_end].width;
+    ++head_end;
+  }
+  std::size_t tail_start = glyphs.size();
+  int tail_w = 0;
+  while (tail_start > head_end && tail_w + glyphs[tail_start - 1].width <= tail_budget) {
+    --tail_start;
+    tail_w += glyphs[tail_start].width;
+  }
+
   std::string out;
   out.reserve(text.size());
-  for (std::size_t i = 0; i < head_count; ++i) {
-    out.append(chars[i]);
+  for (std::size_t i = 0; i < head_end; ++i) {
+    out.append(glyphs[i].slice);
   }
   out.append("...");
-  for (std::size_t i = chars.size() - tail_count; i < chars.size(); ++i) {
-    out.append(chars[i]);
+  for (std::size_t i = tail_start; i < glyphs.size(); ++i) {
+    out.append(glyphs[i].slice);
   }
   return out;
 }

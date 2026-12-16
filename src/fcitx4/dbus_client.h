@@ -32,6 +32,7 @@ struct DaemonCallbacks {
   std::function<void(vinput::dbus::Status)> on_status_changed;
   std::function<void(const std::string&)> on_recognition_partial;
   std::function<void(const std::string&)> on_recognition_result;
+  std::function<void(const std::vector<vinput::dbus::ClientStatus>&)> on_client_statuses;
   std::function<void(const std::string&)> on_error;
 };
 
@@ -56,6 +57,7 @@ public:
   void StopRecording(const std::string& scene_id = {});
   void CancelOperation(bool commit_raw_text = false);
   void QueryStatus();
+  void QueryClientStatuses();
   bool ReloadAsrBackend(std::string* error = nullptr);
   bool StartClient(const std::string& client_id, std::string* error = nullptr);
   bool StopClient(const std::string& client_id, std::string* error = nullptr);
@@ -70,6 +72,7 @@ private:
   static int OnRecognitionResultSignal(sd_bus_message* m, void* userdata, sd_bus_error* ret_error);
   static int OnAsyncCallReply(sd_bus_message* m, void* userdata, sd_bus_error* ret_error);
   static int OnGetStatusReply(sd_bus_message* m, void* userdata, sd_bus_error* ret_error);
+  static int OnGetClientStatusesReply(sd_bus_message* m, void* userdata, sd_bus_error* ret_error);
 
   void ReportError(const std::string& message) const;
   void SendActionCall(const char* method_name,
@@ -84,6 +87,7 @@ private:
   SlotPtr result_signal_slot_;
   SlotPtr action_call_slot_;
   SlotPtr status_call_slot_;
+  SlotPtr client_statuses_call_slot_;
   std::uint64_t status_epoch_ = 0;
   std::uint64_t pending_status_query_epoch_ = 0;
 };

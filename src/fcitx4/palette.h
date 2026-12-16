@@ -41,7 +41,7 @@ struct PaletteActionResult {
 
 class PaletteState {
 public:
-  void Reload(DbusClient* dbus_client);
+  void Reload(const std::vector<vinput::dbus::ClientStatus>* cached_statuses = nullptr);
   void SetQuery(std::string query);
   void Clear();
   const std::string& Query() const noexcept { return query_; }

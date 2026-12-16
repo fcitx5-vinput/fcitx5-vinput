@@ -295,7 +295,19 @@ void OpenPaletteMenu(VinputModule* mod) {
     return;
   }
   mod->palette.SetQuery({});
-  mod->palette.Reload(mod->dbus_client.get());
+  mod->palette.Reload(nullptr);
+  RebuildPaletteMenu(mod);
+  if (mod->dbus_client) {
+    mod->dbus_client->QueryClientStatuses();
+  }
+}
+
+void HandleClientStatuses(VinputModule* mod,
+                          const std::vector<vinput::dbus::ClientStatus>& statuses) {
+  if (!mod || mod->menu_mode != MenuMode::Palette) {
+    return;
+  }
+  mod->palette.Reload(&statuses);
   RebuildPaletteMenu(mod);
 }
 
@@ -452,10 +464,11 @@ void HandleStatusChanged(VinputModule* mod, Status status) {
   }
   mod->status = status;
   if (!IsActiveStatus(status)) {
-    mod->hotkey_held = false;
-    mod->tap_pending_start = false;
-    mod->active_hotkey = ActiveHotkey::None;
-    mod->active_hotkey_sym = FcitxKey_None;
+    if (!mod->tap_pending_start) {
+      mod->hotkey_held = false;
+      mod->active_hotkey = ActiveHotkey::None;
+      mod->active_hotkey_sym = FcitxKey_None;
+    }
     mod->command_mode = false;
     mod->owns_session = false;
   }
@@ -567,7 +580,7 @@ void StopCurrentRecording(VinputModule* mod) {
 }
 
 boolean HandleVoiceKeyPress(VinputModule* mod, ActiveHotkey hotkey, FcitxKeySym sym,
-                            INPUT_RETURN_VALUE* ret_val) {
+                            unsigned int state, INPUT_RETURN_VALUE* ret_val) {
   if (!mod || !mod->dbus_client) {
     return false;
   }
@@ -589,7 +602,11 @@ boolean HandleVoiceKeyPress(VinputModule* mod, ActiveHotkey hotkey, FcitxKeySym 
     mod->press_time = SteadyClock::now();
     if (mod->config.Mode() == TriggerMode::Tap) {
       mod->tap_pending_start = true;
-      return false;
+      if (IsPureModifierPress(sym, state)) {
+        return false;
+      }
+      *ret_val = IRV_DO_NOTHING;
+      return true;
     }
     StartNewRecording(mod, hotkey);
   }
@@ -673,10 +690,10 @@ boolean OnPreInputFilter(void* arg, FcitxKeySym sym, unsigned int state,
   mod->menu_key_pending = false;
 
   if (MatchesHotkey(sym, state, mod->config.trigger_key, false)) {
-    return HandleVoiceKeyPress(mod, ActiveHotkey::Trigger, sym, ret_val);
+    return HandleVoiceKeyPress(mod, ActiveHotkey::Trigger, sym, state, ret_val);
   }
   if (MatchesHotkey(sym, state, mod->config.command_key, false)) {
-    return HandleVoiceKeyPress(mod, ActiveHotkey::Command, sym, ret_val);
+    return HandleVoiceKeyPress(mod, ActiveHotkey::Command, sym, state, ret_val);
   }
   return HandleSessionInterruptKey(mod, sym, ret_val);
 }
@@ -814,6 +831,9 @@ void* VinputCreate(FcitxInstance* instance) {
   };
   callbacks.on_recognition_result = [mod](const std::string& payload) {
     HandleRecognitionResult(mod, payload);
+  };
+  callbacks.on_client_statuses = [mod](const std::vector<vinput::dbus::ClientStatus>& statuses) {
+    HandleClientStatuses(mod, statuses);
   };
   callbacks.on_error = [mod](const std::string& message) { HandleDaemonError(mod, message); };
 

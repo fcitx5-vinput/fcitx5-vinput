@@ -71,6 +71,27 @@ std::uint64_t MonotonicNowUsec() {
          static_cast<std::uint64_t>(ts.tv_nsec) / 1000ULL;
 }
 
+bool ParseClientStatusesMessage(sd_bus_message* reply,
+                                std::vector<vinput::dbus::ClientStatus>* statuses) {
+  if (!reply || !statuses || sd_bus_message_enter_container(reply, 'a', "(sbx)") < 0) {
+    return false;
+  }
+  std::vector<vinput::dbus::ClientStatus> parsed;
+  const char* id = nullptr;
+  int running = 0;
+  std::int64_t pid = -1;
+  while (sd_bus_message_read(reply, "(sbx)", &id, &running, &pid) > 0) {
+    parsed.push_back({
+        .id = id ? std::string(id) : std::string(),
+        .running = (running != 0),
+        .pid = pid,
+    });
+  }
+  sd_bus_message_exit_container(reply);
+  *statuses = std::move(parsed);
+  return true;
+}
+
 } // namespace
 
 DbusClient::DbusClient(DaemonCallbacks callbacks) : callbacks_(std::move(callbacks)) {}
@@ -121,6 +142,7 @@ bool DbusClient::Connect() {
 void DbusClient::Disconnect() {
   action_call_slot_.reset();
   status_call_slot_.reset();
+  client_statuses_call_slot_.reset();
   status_signal_slot_.reset();
   partial_signal_slot_.reset();
   result_signal_slot_.reset();
@@ -234,36 +256,46 @@ bool DbusClient::StopClient(const std::string& client_id, std::string* error) {
   return CallSyncMethod(vinput::dbus::kMethodStopClient, &client_id, error);
 }
 
+void DbusClient::QueryClientStatuses() {
+  if (!Connect()) {
+    return;
+  }
+  client_statuses_call_slot_.reset();
+
+  sd_bus_message* raw_msg = nullptr;
+  int ret = sd_bus_message_new_method_call(bus_.get(), &raw_msg, vinput::dbus::kBusName,
+                                           vinput::dbus::kObjectPath, vinput::dbus::kInterface,
+                                           vinput::dbus::kMethodGetClientStatuses);
+  MessagePtr msg(raw_msg);
+  if (ret >= 0) {
+    sd_bus_slot* raw_slot = nullptr;
+    ret = sd_bus_call_async(bus_.get(), &raw_slot, msg.get(), &DbusClient::OnGetClientStatusesReply,
+                            this, kDbusTimeoutUsec);
+    if (ret >= 0) {
+      client_statuses_call_slot_.reset(raw_slot);
+    }
+  }
+}
+
 bool DbusClient::GetClientStatuses(std::vector<vinput::dbus::ClientStatus>* statuses) {
   if (!statuses || !Connect()) {
     return false;
   }
+  sd_bus_message* raw_msg = nullptr;
+  int ret = sd_bus_message_new_method_call(bus_.get(), &raw_msg, vinput::dbus::kBusName,
+                                           vinput::dbus::kObjectPath, vinput::dbus::kInterface,
+                                           vinput::dbus::kMethodGetClientStatuses);
+  MessagePtr msg(raw_msg);
   ScopedBusError bus_err;
   sd_bus_message* raw_reply = nullptr;
-  int ret = sd_bus_call_method(bus_.get(), vinput::dbus::kBusName, vinput::dbus::kObjectPath,
-                               vinput::dbus::kInterface, vinput::dbus::kMethodGetClientStatuses,
-                               &bus_err.err, &raw_reply, "");
+  if (ret >= 0) {
+    ret = sd_bus_call(bus_.get(), msg.get(), kDbusTimeoutUsec, &bus_err.err, &raw_reply);
+  }
   MessagePtr reply(raw_reply);
   if (ret < 0 || !reply) {
     return false;
   }
-  if (sd_bus_message_enter_container(reply.get(), 'a', "(sbx)") < 0) {
-    return false;
-  }
-  std::vector<vinput::dbus::ClientStatus> parsed;
-  const char* id = nullptr;
-  int running = 0;
-  std::int64_t pid = -1;
-  while (sd_bus_message_read(reply.get(), "(sbx)", &id, &running, &pid) > 0) {
-    parsed.push_back({
-        .id = id ? std::string(id) : std::string(),
-        .running = (running != 0),
-        .pid = pid,
-    });
-  }
-  sd_bus_message_exit_container(reply.get());
-  *statuses = std::move(parsed);
-  return true;
+  return ParseClientStatusesMessage(reply.get(), statuses);
 }
 
 void DbusClient::StartRecording() {
@@ -371,6 +403,23 @@ int DbusClient::OnGetStatusReply(sd_bus_message* m, void* userdata, sd_bus_error
   }
   if (self->callbacks_.on_status_changed) {
     self->callbacks_.on_status_changed(vinput::dbus::StringToStatus(ReadSingleString(m)));
+  }
+  return 0;
+}
+
+int DbusClient::OnGetClientStatusesReply(sd_bus_message* m, void* userdata,
+                                         sd_bus_error* /*ret_error*/) {
+  auto* self = static_cast<DbusClient*>(userdata);
+  if (!self) {
+    return 0;
+  }
+  self->client_statuses_call_slot_.reset();
+  if (sd_bus_message_is_method_error(m, nullptr) > 0) {
+    return 0;
+  }
+  std::vector<vinput::dbus::ClientStatus> statuses;
+  if (ParseClientStatusesMessage(m, &statuses) && self->callbacks_.on_client_statuses) {
+    self->callbacks_.on_client_statuses(statuses);
   }
   return 0;
 }
