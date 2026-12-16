@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fmt/printf.h>
+#include <glib-object.h>
 #include <glib.h>
 #include <ibus.h>
 #include <string>
@@ -41,13 +42,14 @@ struct FocusIdentity {
 };
 
 IBusLookupTable* EnsureLookupTable(EngineState* state) {
-  if (state->lookup_table == nullptr) {
-    state->lookup_table = ibus_lookup_table_new(kMenuPageSize, 0, TRUE, TRUE);
-    g_object_ref_sink(state->lookup_table);
-    ibus_lookup_table_set_orientation(state->lookup_table, IBUS_ORIENTATION_VERTICAL);
+  if (!state->lookup_table) {
+    IBusLookupTable* raw = ibus_lookup_table_new(kMenuPageSize, 0, TRUE, TRUE);
+    g_object_ref_sink(raw);
+    ibus_lookup_table_set_orientation(raw, IBUS_ORIENTATION_VERTICAL);
+    state->lookup_table.reset(raw);
   }
-  ibus_lookup_table_clear(state->lookup_table);
-  return state->lookup_table;
+  ibus_lookup_table_clear(state->lookup_table.get());
+  return state->lookup_table.get();
 }
 
 PaletteBackendOps MakeBackendOps(DbusClient* dbus) {
@@ -80,10 +82,10 @@ void PresentMenuHeader(IBusEngine* engine, const EngineState* state) {
   } else if (state->menu_mode == MenuMode::Result) {
     UpdatePreedit(engine, fmt::sprintf(_("Choose Result (%zu)"), state->result_candidates.size()));
   }
-  if (state->lookup_table != nullptr) {
+  if (state->lookup_table) {
     const gboolean visible =
-        ibus_lookup_table_get_number_of_candidates(state->lookup_table) > 0 ? TRUE : FALSE;
-    ibus_engine_update_lookup_table(engine, state->lookup_table, visible);
+        ibus_lookup_table_get_number_of_candidates(state->lookup_table.get()) > 0 ? TRUE : FALSE;
+    ibus_engine_update_lookup_table(engine, state->lookup_table.get(), visible);
   }
 }
 
@@ -161,36 +163,37 @@ void ActivateMenuIndex(IBusEngine* engine, EngineState* state, guint index) {
 
 bool HandleMenuNavigationKey(IBusEngine* engine, EngineState* state, guint keyval,
                              guint modifiers) {
-  if (state->lookup_table == nullptr) {
+  if (!state->lookup_table) {
     return false;
   }
+  IBusLookupTable* table = state->lookup_table.get();
   if (keyval == IBUS_KEY_Up) {
-    ibus_lookup_table_cursor_up(state->lookup_table);
+    ibus_lookup_table_cursor_up(table);
     PresentMenuHeader(engine, state);
     return true;
   }
   if (keyval == IBUS_KEY_Down) {
-    ibus_lookup_table_cursor_down(state->lookup_table);
+    ibus_lookup_table_cursor_down(table);
     PresentMenuHeader(engine, state);
     return true;
   }
   if (MatchesHotkey(keyval, modifiers, state->config.page_prev_keys, false)) {
-    ibus_lookup_table_page_up(state->lookup_table);
+    ibus_lookup_table_page_up(table);
     PresentMenuHeader(engine, state);
     return true;
   }
   if (MatchesHotkey(keyval, modifiers, state->config.page_next_keys, false)) {
-    ibus_lookup_table_page_down(state->lookup_table);
+    ibus_lookup_table_page_down(table);
     PresentMenuHeader(engine, state);
     return true;
   }
   if (keyval == IBUS_KEY_Return || keyval == IBUS_KEY_KP_Enter) {
-    ActivateMenuIndex(engine, state, ibus_lookup_table_get_cursor_pos(state->lookup_table));
+    ActivateMenuIndex(engine, state, ibus_lookup_table_get_cursor_pos(table));
     return true;
   }
   if ((modifiers & kTextBlockingModMask) == 0 && keyval >= IBUS_KEY_1 && keyval <= IBUS_KEY_9) {
-    const guint page_size = ibus_lookup_table_get_page_size(state->lookup_table);
-    const guint cursor = ibus_lookup_table_get_cursor_pos(state->lookup_table);
+    const guint page_size = ibus_lookup_table_get_page_size(table);
+    const guint cursor = ibus_lookup_table_get_cursor_pos(table);
     const guint page_start = (cursor / page_size) * page_size;
     ActivateMenuIndex(engine, state, page_start + (keyval - IBUS_KEY_1));
     return true;
@@ -284,9 +287,9 @@ void HandleClientStatuses(IBusEngine* engine, EngineState* state,
   int prev_focus = -1;
   FocusIdentity target{};
   bool has_target = false;
-  if (state->lookup_table != nullptr &&
-      ibus_lookup_table_get_number_of_candidates(state->lookup_table) > 0) {
-    const guint cursor = ibus_lookup_table_get_cursor_pos(state->lookup_table);
+  if (state->lookup_table &&
+      ibus_lookup_table_get_number_of_candidates(state->lookup_table.get()) > 0) {
+    const guint cursor = ibus_lookup_table_get_cursor_pos(state->lookup_table.get());
     prev_focus = static_cast<int>(cursor);
     if (const auto* item = state->palette.VisibleItem(cursor)) {
       target = FocusIdentity{.kind = item->kind, .id = item->id};
@@ -297,19 +300,39 @@ void HandleClientStatuses(IBusEngine* engine, EngineState* state,
   RebuildPaletteMenuWithFocus(engine, state, prev_focus, has_target ? &target : nullptr);
 }
 
+void ActivateMenuCandidate(IBusEngine* engine, EngineState* state, guint page_index) {
+  if (state == nullptr || state->menu_mode == MenuMode::None || !state->lookup_table) {
+    return;
+  }
+  IBusLookupTable* table = state->lookup_table.get();
+  const guint page_size = ibus_lookup_table_get_page_size(table);
+  const guint cursor = ibus_lookup_table_get_cursor_pos(table);
+  const guint page_start = (cursor / page_size) * page_size;
+  ActivateMenuIndex(engine, state, page_start + page_index);
+}
+
+namespace {
+
+gboolean HandleMenuKeyRelease(IBusEngine* engine, EngineState* state, guint keyval,
+                              guint modifiers) {
+  const bool should_close =
+      state->menu_key_pending && MatchesHotkey(keyval, modifiers, state->config.menu_keys, true);
+  state->menu_key_pending = false;
+  if (should_close) {
+    CloseMenu(engine, state);
+  }
+  return TRUE;
+}
+
+} // namespace
+
 gboolean HandleMenuKeyEvent(IBusEngine* engine, EngineState* state, guint keyval, guint modifiers,
                             gboolean is_release) {
   if (state == nullptr || state->menu_mode == MenuMode::None) {
     return FALSE;
   }
   if (is_release != FALSE) {
-    if (state->menu_key_pending &&
-        MatchesHotkey(keyval, modifiers, state->config.menu_keys, true)) {
-      CloseMenu(engine, state);
-      return TRUE;
-    }
-    state->menu_key_pending = false;
-    return TRUE;
+    return HandleMenuKeyRelease(engine, state, keyval, modifiers);
   }
 
   if (MatchesHotkey(keyval, modifiers, state->config.menu_keys, false)) {

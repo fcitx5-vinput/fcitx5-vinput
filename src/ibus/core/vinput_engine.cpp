@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <glib-object.h>
 #include <glib.h>
 #include <ibus.h>
 #include <memory>
@@ -81,6 +82,7 @@ void StartNewRecording(IBusEngine* engine, EngineState* state, ActiveHotkey hotk
     return;
   }
   state->command_mode = (hotkey == ActiveHotkey::Command);
+  state->owns_session = true;
   state->suppressed_result = false;
   state->status = Status::Starting;
   UpdatePreedit(engine, StatusPreeditText(Status::Starting, state->command_mode));
@@ -100,22 +102,34 @@ void StopCurrentRecording(IBusEngine* engine, EngineState* state) {
   state->dbus_client->StopRecording(state->active_scene);
 }
 
-void CancelActiveSession(IBusEngine* engine, EngineState* state, bool commit_raw_text) {
+void CancelActiveSession(IBusEngine* engine, EngineState* state, bool commit_raw_text,
+                         bool force_cancel_daemon) {
   if (state == nullptr) {
     return;
   }
   state->menu_key_pending = false;
   CloseMenu(engine, state);
-  if (IsActiveStatus(state->status) || state->hotkey_held) {
+  const bool active_locally = IsActiveStatus(state->status) || state->hotkey_held;
+  const bool should_cancel_daemon =
+      active_locally && (state->owns_session || state->hotkey_held || force_cancel_daemon);
+  if (should_cancel_daemon) {
+    const bool daemon_active = IsActiveStatus(state->status);
     state->ResetHotkeyState();
     state->command_mode = false;
+    state->owns_session = false;
     state->suppressed_result = !commit_raw_text;
     state->status = Status::Idle;
+    if (daemon_active) {
+      ++state->pending_cancel_idle;
+    }
     if (state->dbus_client) {
       state->dbus_client->CancelOperation(commit_raw_text);
     }
+  } else if (state->hotkey_held) {
+    state->ResetHotkeyState();
+    state->command_mode = false;
   }
-  if (!commit_raw_text) {
+  if (!commit_raw_text && (should_cancel_daemon || state->owns_session)) {
     ibus_engine_hide_preedit_text(engine);
   }
 }
@@ -138,7 +152,9 @@ namespace {
 using vinput::dbus::Status;
 using vinput::frontend::ComposeLivePreedit;
 using vinput::frontend::StatusPreeditText;
+using vinput::ibus::ActivateMenuCandidate;
 using vinput::ibus::CancelActiveSession;
+using vinput::ibus::CloseMenu;
 using vinput::ibus::CommitText;
 using vinput::ibus::EngineState;
 using vinput::ibus::HandleClientStatuses;
@@ -154,11 +170,22 @@ void HandleStatusChanged(IBusVinputEngine* self, Status status) {
   if (state == nullptr) {
     return;
   }
-  if (IsActiveStatus(status)) {
-    state->suppressed_result = false;
+  if (status == Status::Idle && state->pending_cancel_idle > 0) {
+    --state->pending_cancel_idle;
+    if (state->hotkey_held || state->owns_session) {
+      return;
+    }
   }
+  if (IsActiveStatus(status)) {
+    state->pending_cancel_idle = 0;
+  }
+  state->suppressed_result = false;
   state->status = status;
   if (!state->focused) {
+    if (!IsActiveStatus(status)) {
+      state->owns_session = false;
+      state->command_mode = false;
+    }
     return;
   }
   if (!IsActiveStatus(status)) {
@@ -166,6 +193,7 @@ void HandleStatusChanged(IBusVinputEngine* self, Status status) {
       state->ResetHotkeyState();
     }
     state->command_mode = false;
+    state->owns_session = false;
   }
   if (state->menu_mode == MenuMode::None) {
     UpdatePreedit(IBUS_ENGINE(self), StatusPreeditText(status, state->command_mode));
@@ -174,8 +202,13 @@ void HandleStatusChanged(IBusVinputEngine* self, Status status) {
 
 void HandleRecognitionPartial(IBusVinputEngine* self, const std::string& text) {
   auto* state = self->state;
-  if (state == nullptr || !state->focused || state->menu_mode != MenuMode::None ||
-      !IsActiveStatus(state->status) || text.empty()) {
+  if (state == nullptr || !state->focused || state->menu_mode != MenuMode::None) {
+    return;
+  }
+  if (text.empty()) {
+    if (!IsActiveStatus(state->status)) {
+      ibus_engine_hide_preedit_text(IBUS_ENGINE(self));
+    }
     return;
   }
   UpdatePreedit(IBUS_ENGINE(self),
@@ -190,6 +223,7 @@ void HandleRecognitionResult(IBusVinputEngine* self, const std::string& payload)
   const bool should_deliver = state->focused && !state->suppressed_result;
   state->ResetHotkeyState();
   state->command_mode = false;
+  state->owns_session = false;
   state->suppressed_result = false;
   state->status = Status::Idle;
   if (!should_deliver) {
@@ -200,6 +234,7 @@ void HandleRecognitionResult(IBusVinputEngine* self, const std::string& payload)
     OpenResultMenu(IBUS_ENGINE(self), state, parsed);
     return;
   }
+  CloseMenu(IBUS_ENGINE(self), state);
   CommitText(IBUS_ENGINE(self), parsed.commitText);
 }
 
@@ -210,12 +245,19 @@ void HandleDaemonError(IBusVinputEngine* self, const std::string& message) {
   }
   state->ResetHotkeyState();
   state->command_mode = false;
+  state->owns_session = false;
   state->suppressed_result = false;
+  state->pending_cancel_idle = 0;
   state->status = Status::Error;
   if (state->focused && state->menu_mode == MenuMode::None) {
     UpdatePreedit(IBUS_ENGINE(self),
                   message.empty() ? _("Voice input daemon is unavailable.") : message);
   }
+}
+
+void OnCandidateClicked(IBusEngine* engine, guint index, guint /*button*/, guint /*state*/) {
+  auto* self = IBUS_VINPUT_ENGINE(engine);
+  ActivateMenuCandidate(engine, self->state, index);
 }
 
 gboolean OnProcessKeyEvent(IBusEngine* engine, guint keyval, guint /*keycode*/, guint modifiers) {
@@ -250,14 +292,14 @@ void OnFocusOut(IBusEngine* engine) {
   auto* self = IBUS_VINPUT_ENGINE(engine);
   if (self->state != nullptr) {
     self->state->focused = false;
-    CancelActiveSession(engine, self->state, false);
+    CancelActiveSession(engine, self->state, false, false);
   }
   IBUS_ENGINE_CLASS(ibus_vinput_engine_parent_class)->focus_out(engine);
 }
 
 void OnReset(IBusEngine* engine) {
   auto* self = IBUS_VINPUT_ENGINE(engine);
-  CancelActiveSession(engine, self->state, false);
+  CancelActiveSession(engine, self->state, false, false);
   IBUS_ENGINE_CLASS(ibus_vinput_engine_parent_class)->reset(engine);
 }
 
@@ -265,7 +307,7 @@ void OnDisable(IBusEngine* engine) {
   auto* self = IBUS_VINPUT_ENGINE(engine);
   if (self->state != nullptr) {
     self->state->focused = false;
-    CancelActiveSession(engine, self->state, false);
+    CancelActiveSession(engine, self->state, false, false);
   }
   IBUS_ENGINE_CLASS(ibus_vinput_engine_parent_class)->disable(engine);
 }
@@ -287,6 +329,7 @@ static void ibus_vinput_engine_class_init(IBusVinputEngineClass* klass) {
 
   IBusEngineClass* engine_class = IBUS_ENGINE_CLASS(klass);
   engine_class->process_key_event = OnProcessKeyEvent;
+  engine_class->candidate_clicked = OnCandidateClicked;
   engine_class->enable = OnEnable;
   engine_class->focus_in = OnFocusIn;
   engine_class->focus_out = OnFocusOut;

@@ -101,16 +101,16 @@ gboolean HandleVoiceHotkeyEvent(IBusEngine* engine, EngineState* state, ActiveHo
 
 gboolean HandleSessionControlKey(IBusEngine* engine, EngineState* state, guint keyval) {
   if (keyval == IBUS_KEY_Escape && (IsActiveStatus(state->status) || state->hotkey_held)) {
-    CancelActiveSession(engine, state, false);
+    CancelActiveSession(engine, state, false, true);
     return TRUE;
   }
   if (state->hotkey_held) {
-    CancelActiveSession(engine, state, false);
+    CancelActiveSession(engine, state, false, false);
     return FALSE;
   }
   if ((keyval == IBUS_KEY_Return || keyval == IBUS_KEY_KP_Enter) && !state->command_mode &&
       state->status == Status::Postprocessing) {
-    CancelActiveSession(engine, state, true);
+    CancelActiveSession(engine, state, true, true);
     return TRUE;
   }
   return FALSE;

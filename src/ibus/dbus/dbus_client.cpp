@@ -3,7 +3,9 @@
 #include <cstdint>
 #include <cstring>
 #include <gio/gio.h>
+#include <glib-object.h>
 #include <glib.h>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -51,6 +53,19 @@ bool ParseClientStatusesVariant(GVariant* result,
   return true;
 }
 
+struct AsyncCallContext {
+  DbusClient* client = nullptr;
+  std::weak_ptr<bool> alive;
+};
+
+DbusClient* LockAliveClient(const AsyncCallContext* ctx) {
+  if (ctx == nullptr) {
+    return nullptr;
+  }
+  const auto token = ctx->alive.lock();
+  return (token != nullptr && *token) ? ctx->client : nullptr;
+}
+
 void UnrefFloating(GVariant* parameters) {
   if (parameters != nullptr) {
     g_variant_unref(g_variant_ref_sink(parameters));
@@ -92,6 +107,10 @@ bool DbusClient::Connect() {
 }
 
 void DbusClient::Disconnect() {
+  if (alive_token_ != nullptr) {
+    *alive_token_ = false;
+  }
+  alive_token_ = std::make_shared<bool>(true);
   if (cancellable_ != nullptr) {
     g_cancellable_cancel(cancellable_);
     g_object_unref(cancellable_);
@@ -180,10 +199,15 @@ void DbusClient::CallAsync(const char* method_name, GVariant* parameters,
     return;
   }
 
-  g_dbus_connection_call(
-      connection_, vinput::dbus::kBusName, vinput::dbus::kObjectPath, vinput::dbus::kInterface,
-      method_name, parameters, nullptr, G_DBUS_CALL_FLAGS_NONE,
-      static_cast<gint>(vinput::runtime::kDbusCallTimeoutMs), cancellable_, callback, this);
+  auto ctx = std::make_unique<AsyncCallContext>(AsyncCallContext{
+      .client = this,
+      .alive = alive_token_,
+  });
+  g_dbus_connection_call(connection_, vinput::dbus::kBusName, vinput::dbus::kObjectPath,
+                         vinput::dbus::kInterface, method_name, parameters, nullptr,
+                         G_DBUS_CALL_FLAGS_NONE,
+                         static_cast<gint>(vinput::runtime::kDbusCallTimeoutMs), cancellable_,
+                         callback, ctx.release());
 }
 
 bool DbusClient::CallSync(const char* method_name, GVariant* parameters, std::string* error) {
@@ -245,7 +269,8 @@ void DbusClient::HandleSignal(const char* signal_name, GVariant* parameters) {
 
 void DbusClient::OnAsyncCallFinished(GObject* source_object, GAsyncResult* res,
                                      gpointer user_data) {
-  auto* self = static_cast<DbusClient*>(user_data);
+  const std::unique_ptr<AsyncCallContext> ctx(static_cast<AsyncCallContext*>(user_data));
+  DbusClient* self = LockAliveClient(ctx.get());
   GError* error = nullptr;
   GVariant* result = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source_object), res, &error);
   if (result != nullptr) {
@@ -264,7 +289,8 @@ void DbusClient::OnAsyncCallFinished(GObject* source_object, GAsyncResult* res,
 
 void DbusClient::OnGetStatusFinished(GObject* source_object, GAsyncResult* res,
                                      gpointer user_data) {
-  auto* self = static_cast<DbusClient*>(user_data);
+  const std::unique_ptr<AsyncCallContext> ctx(static_cast<AsyncCallContext*>(user_data));
+  DbusClient* self = LockAliveClient(ctx.get());
   GError* error = nullptr;
   GVariant* result = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source_object), res, &error);
   if (result == nullptr) {
@@ -289,7 +315,8 @@ void DbusClient::OnGetStatusFinished(GObject* source_object, GAsyncResult* res,
 
 void DbusClient::OnGetClientStatusesFinished(GObject* source_object, GAsyncResult* res,
                                              gpointer user_data) {
-  auto* self = static_cast<DbusClient*>(user_data);
+  const std::unique_ptr<AsyncCallContext> ctx(static_cast<AsyncCallContext*>(user_data));
+  DbusClient* self = LockAliveClient(ctx.get());
   GError* error = nullptr;
   GVariant* result = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source_object), res, &error);
   if (result == nullptr) {

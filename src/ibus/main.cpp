@@ -1,4 +1,6 @@
 #include <cstring>
+#include <glib-object.h>
+#include <glib.h>
 #include <ibus.h>
 
 #include "common/i18n.h"
@@ -30,8 +32,8 @@ int main(int argc, char* argv[]) {
   ibus_init();
 
   IBusBus* bus = ibus_bus_new();
-  if (!bus || !ibus_bus_is_connected(bus)) {
-    if (bus) {
+  if (bus == nullptr || ibus_bus_is_connected(bus) == FALSE) {
+    if (bus != nullptr) {
       g_object_unref(bus);
     }
     return 1;

@@ -1,8 +1,8 @@
 #pragma once
 
 #include <filesystem>
+#include <glib.h>
 #include <ibus.h>
-#include <string>
 #include <vector>
 
 #include "common/frontend/tap_hold.h"

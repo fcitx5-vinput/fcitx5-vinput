@@ -1,17 +1,21 @@
 #include "ibus/config/ibus_config.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <glib.h>
 #include <ibus.h>
+#include <ios>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "common/frontend/tap_hold.h"
@@ -80,54 +84,51 @@ guint ModifierMaskForKeyval(guint keyval) noexcept {
   }
 }
 
+guint NormalizeModState(guint state) noexcept {
+  guint normalized = state & kRelevantModMask;
+  if ((state & IBUS_MOD4_MASK) != 0) {
+    normalized |= IBUS_SUPER_MASK;
+  }
+  return normalized;
+}
+
 guint ParseModifierToken(std::string_view token) noexcept {
+  static constexpr std::array<std::pair<std::string_view, guint>, 7> kModTable = {{
+      {"CTRL", IBUS_CONTROL_MASK},
+      {"CONTROL", IBUS_CONTROL_MASK},
+      {"ALT", IBUS_MOD1_MASK},
+      {"MOD1", IBUS_MOD1_MASK},
+      {"SHIFT", IBUS_SHIFT_MASK},
+      {"SUPER", IBUS_SUPER_MASK},
+      {"META", IBUS_SUPER_MASK},
+  }};
   const std::string upper = UpperAscii(token);
-  if (upper == "CTRL" || upper == "CONTROL") {
-    return IBUS_CONTROL_MASK;
-  }
-  if (upper == "ALT" || upper == "MOD1") {
-    return IBUS_MOD1_MASK;
-  }
-  if (upper == "SHIFT") {
-    return IBUS_SHIFT_MASK;
-  }
-  if (upper == "SUPER" || upper == "META") {
-    return IBUS_SUPER_MASK;
+  for (const auto& [name, mask] : kModTable) {
+    if (upper == name) {
+      return mask;
+    }
   }
   return 0;
 }
 
 std::string NormalizeKeyAlias(std::string_view token) {
+  static constexpr std::array<std::pair<std::string_view, std::string_view>, 10> kAliasTable = {{
+      {"RALT", "Alt_R"},
+      {"LALT", "Alt_L"},
+      {"RCTRL", "Control_R"},
+      {"LCTRL", "Control_L"},
+      {"RSHIFT", "Shift_R"},
+      {"LSHIFT", "Shift_L"},
+      {"PGUP", "Page_Up"},
+      {"PGDN", "Page_Down"},
+      {"KPPGUP", "KP_Page_Up"},
+      {"KPPGDOWN", "KP_Page_Down"},
+  }};
   const std::string upper = UpperAscii(token);
-  if (upper == "RALT") {
-    return "Alt_R";
-  }
-  if (upper == "LALT") {
-    return "Alt_L";
-  }
-  if (upper == "RCTRL") {
-    return "Control_R";
-  }
-  if (upper == "LCTRL") {
-    return "Control_L";
-  }
-  if (upper == "RSHIFT") {
-    return "Shift_R";
-  }
-  if (upper == "LSHIFT") {
-    return "Shift_L";
-  }
-  if (upper == "PGUP") {
-    return "Page_Up";
-  }
-  if (upper == "PGDN") {
-    return "Page_Down";
-  }
-  if (upper == "KPPGUP") {
-    return "KP_Page_Up";
-  }
-  if (upper == "KPPGDOWN") {
-    return "KP_Page_Down";
+  for (const auto& [alias, canonical] : kAliasTable) {
+    if (upper == alias) {
+      return std::string(canonical);
+    }
   }
   return std::string(token);
 }
@@ -205,11 +206,14 @@ void ApplyIniEntry(IbusConfig* config, std::string_view key, std::string_view va
     return;
   }
   if (key == "MaxStreamingDisplayWidth") {
+    const std::string raw(TrimAscii(value));
+    if (raw.empty()) {
+      return;
+    }
     char* end = nullptr;
     errno = 0;
-    const std::string raw(TrimAscii(value));
     const long parsed = std::strtol(raw.c_str(), &end, 10);
-    if (errno == 0 && end != nullptr && *end == '\0') {
+    if (errno == 0 && end != nullptr && end != raw.c_str() && *end == '\0') {
       config->max_streaming_display_width =
           static_cast<int>(std::clamp<long>(parsed, 0, kMaxStreamingWidthLimit));
     }
@@ -253,11 +257,11 @@ bool MatchesSingleKey(guint keyval, guint state, const KeySpec& spec, bool is_re
   if (spec.keyval == IBUS_KEY_VoidSymbol || spec.keyval == 0 || keyval != spec.keyval) {
     return false;
   }
-  guint clean_state = state & kRelevantModMask;
+  guint clean_state = NormalizeModState(state);
   if (is_release && IsModifierKeyval(keyval)) {
     clean_state &= ~ModifierMaskForKeyval(keyval);
   }
-  return clean_state == (spec.modifiers & kRelevantModMask);
+  return clean_state == NormalizeModState(spec.modifiers);
 }
 
 } // namespace
@@ -328,7 +332,7 @@ bool IsModifierKeyval(guint keyval) noexcept {
 }
 
 bool IsPureModifierPress(guint keyval, guint state) noexcept {
-  return IsModifierKeyval(keyval) && (state & kRelevantModMask) == 0;
+  return IsModifierKeyval(keyval) && NormalizeModState(state) == 0;
 }
 
 bool MatchesHotkey(guint keyval, guint state, const std::vector<KeySpec>& keys,

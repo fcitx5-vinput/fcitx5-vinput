@@ -3,6 +3,9 @@
 #include <cstdint>
 #include <functional>
 #include <gio/gio.h>
+#include <glib-object.h>
+#include <glib.h>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -57,6 +60,7 @@ private:
   void ReportError(const std::string& message) const;
 
   DaemonCallbacks callbacks_;
+  std::shared_ptr<bool> alive_token_ = std::make_shared<bool>(true);
   GDBusConnection* connection_ = nullptr;
   guint signal_sub_id_ = 0;
   GCancellable* cancellable_ = nullptr;

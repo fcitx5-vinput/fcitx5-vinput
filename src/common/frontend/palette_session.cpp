@@ -17,13 +17,13 @@
 #include "config.h"
 #if VINPUT_ENABLE_LOCAL_ASR
 #include "common/asr/model_manager.h"
+#include "common/frontend/palette_core.h"
 #endif
 #include "common/client/client_manager.h"
 #include "common/config/core_config.h"
 #include "common/config/core_config_types.h"
 #include "common/config/core_config_view.h"
 #include "common/dbus/dbus_interface.h"
-#include "common/frontend/palette_core.h"
 #include "common/i18n.h"
 #include "common/llm/provider_model_cache.h"
 #include "common/registry/registry_i18n.h"

@@ -245,8 +245,9 @@ void RebuildPaletteMenuWithFocus(VinputModule* mod, int fallback_focus,
   int focus_index = mod->palette.ActiveVisibleIndex();
   if (count > 0) {
     const int matched =
-        target_identity ? mod->palette.FindVisibleIndex(target_identity->kind, target_identity->id)
-                        : -1;
+        target_identity != nullptr
+            ? mod->palette.FindVisibleIndex(target_identity->kind, target_identity->id)
+            : -1;
     if (matched >= 0) {
       focus_index = matched;
     } else if (fallback_focus >= 0) {
