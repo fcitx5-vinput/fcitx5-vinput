@@ -17,6 +17,7 @@
 
 #include "fcitx4/config/fcitx4_config.h"
 #include "fcitx4/core/vinput_module.h"
+#include "fcitx4/menu/palette_session.h"
 
 namespace vinput::fcitx4 {
 
@@ -36,8 +37,8 @@ std::size_t ParseIndexPriv(const void* priv, std::size_t limit) {
   return static_cast<std::size_t>(idx);
 }
 
-vinput::frontend::PaletteBackendOps MakeBackendOps(DbusClient* dbus) {
-  vinput::frontend::PaletteBackendOps ops;
+PaletteBackendOps MakeBackendOps(DbusClient* dbus) {
+  PaletteBackendOps ops;
   if (!dbus) {
     return ops;
   }
@@ -97,19 +98,19 @@ INPUT_RETURN_VALUE OnPaletteCandidateCommit(void* arg, FcitxCandidateWord* cand_
     return IRV_DO_NOTHING;
   }
   const auto outcome = mod->palette.ExecuteVisible(idx, MakeBackendOps(mod->dbus_client.get()));
-  if (const auto* cont = std::get_if<vinput::frontend::PaletteContinueQuery>(&outcome)) {
+  if (const auto* cont = std::get_if<PaletteContinueQuery>(&outcome)) {
     mod->palette.SetQuery(cont->next_query);
     RebuildPaletteMenu(mod);
     return IRV_FLAG_UPDATE_INPUT_WINDOW;
   }
-  if (const auto* done = std::get_if<vinput::frontend::PaletteDone>(&outcome)) {
+  if (const auto* done = std::get_if<PaletteDone>(&outcome)) {
     if (!done->updated_scene.empty()) {
       mod->active_scene = done->updated_scene;
     }
     CloseMenu(mod);
     return IRV_DO_NOTHING;
   }
-  const auto* err = std::get_if<vinput::frontend::PaletteError>(&outcome);
+  const auto* err = std::get_if<PaletteError>(&outcome);
   CloseMenu(mod);
   if (err && !err->message.empty()) {
     UpdatePreedit(mod->instance, err->message);
@@ -177,7 +178,7 @@ bool HandlePaletteTextKey(VinputModule* mod, FcitxKeySym sym, unsigned int state
     return false;
   }
   std::string next = mod->palette.Query();
-  vinput::frontend::AppendCodepointUtf8(cp, &next);
+  AppendCodepointUtf8(cp, &next);
   mod->palette.SetQuery(std::move(next));
   RebuildPaletteMenu(mod);
   return true;

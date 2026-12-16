@@ -41,30 +41,29 @@ constexpr uint64_t kStatusSyncIntervalUsec = 200ULL * 1000;
 constexpr auto kPolledIdleRecoveryDelay =
     std::chrono::milliseconds(vinput::runtime::kDbusCallTimeoutMs);
 std::string StartingPreeditText() {
-  return _("... Starting ...");
+  return vinput::frontend::StatusPreeditText(vinput::dbus::Status::Starting, false);
 }
 std::string RecordingPreeditText() {
-  return _("... Recording ...");
+  return vinput::frontend::StatusPreeditText(vinput::dbus::Status::Recording, false);
 }
 
 std::string CommandingPreeditText() {
-  return _("... Commanding ...");
+  return vinput::frontend::StatusPreeditText(vinput::dbus::Status::Recording, true);
 }
 
 std::string InferringPreeditText() {
-  return _("... Recognizing ...");
+  return vinput::frontend::StatusPreeditText(vinput::dbus::Status::Inferring, false);
 }
 
 std::string PostprocessingPreeditText(bool command_mode, bool raw_prev = true) {
-  if (command_mode) {
-    return _("... Applying command ... (Esc: Cancel)");
+  if (command_mode || raw_prev) {
+    return vinput::frontend::StatusPreeditText(vinput::dbus::Status::Postprocessing, command_mode);
   }
-  return raw_prev ? _("... Postprocessing ... (Enter: Use raw ASR text, Esc: Cancel)")
-                  : _("... Postprocessing ... (Esc: Cancel)");
+  return _("... Postprocessing ... (Esc: Cancel)");
 }
 
 std::string ApplyingCommandPreeditText() {
-  return _("... Applying command ... (Esc: Cancel)");
+  return vinput::frontend::StatusPreeditText(vinput::dbus::Status::Postprocessing, true);
 }
 
 std::string CommandTranscriptPreeditText(const std::string& text) {

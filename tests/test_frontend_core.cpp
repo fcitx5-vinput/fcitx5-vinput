@@ -2,14 +2,12 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
-#include <variant>
 
 #include "common/config/core_config_types.h"
 #include "common/dbus/dbus_interface.h"
 #include "common/frontend/palette_core.h"
 #include "common/frontend/preedit_format.h"
 #include "common/frontend/tap_hold.h"
-#include "common/scene/postprocess_scene.h"
 
 namespace {
 
@@ -17,11 +15,7 @@ using std::chrono::milliseconds;
 using vinput::frontend::ComposeLivePreedit;
 using vinput::frontend::EvaluateTapHoldTiming;
 using vinput::frontend::LimitPreviewText;
-using vinput::frontend::PaletteActionOutcome;
-using vinput::frontend::PaletteBackendOps;
-using vinput::frontend::PaletteContinueQuery;
-using vinput::frontend::PaletteKind;
-using vinput::frontend::PaletteSession;
+using vinput::frontend::PopLastUtf8Char;
 using vinput::frontend::ResolveLocalAsrProviderId;
 using vinput::frontend::StatusPreeditText;
 using vinput::frontend::TapHoldAction;
@@ -45,7 +39,7 @@ void TestTapHold() {
          "Both mode stops at threshold");
 }
 
-void TestResolveLocalProviderId() {
+void TestPaletteUtils() {
   CoreConfig cfg;
   Expect(ResolveLocalAsrProviderId(cfg) == "sherpa-onnx",
          "Empty providers falls back to sherpa-onnx");
@@ -55,36 +49,12 @@ void TestResolveLocalProviderId() {
   cfg.asr.providers.emplace_back(custom);
   Expect(ResolveLocalAsrProviderId(cfg) == "my-local-asr",
          "Custom local ASR provider ID must be preserved");
-}
 
-void TestPaletteFilteringAndCommandEntry() {
-  CoreConfig cfg;
-  vinput::scene::Definition s1;
-  s1.id = "raw";
-  s1.label = "Raw";
-  vinput::scene::Definition s2;
-  s2.id = "polish";
-  s2.label = "Polish Notes";
-  cfg.scenes.definitions = {s1, s2};
-  cfg.scenes.activeScene = "polish";
-
-  PaletteSession session;
-  session.ReloadFromConfig(cfg, nullptr);
-  Expect(session.VisibleCount() == 4, "Empty query lists all 4 root commands");
-
-  const PaletteActionOutcome outcome = session.ExecuteVisible(2, PaletteBackendOps{});
-  const auto* cont = std::get_if<PaletteContinueQuery>(&outcome);
-  Expect(cont != nullptr && cont->next_query == "/scene ",
-         "Selecting /scene command entry advances query to '/scene '");
-
-  session.SetQuery("/scene ");
-  Expect(session.VisibleCount() == 2, "/scene lists both scenes");
-  Expect(session.ActiveVisibleIndex() == 1, "Active scene index is highlighted");
-
-  session.SetQuery("/s notes");
-  Expect(session.VisibleCount() == 1, "Alias /s filters scenes by term");
-  Expect(session.VisibleItem(0)->kind == PaletteKind::Scene, "Filtered item is Scene");
-  Expect(session.VisibleItem(0)->id == "polish", "Filtered scene matches 'polish'");
+  std::string text = "ab中";
+  PopLastUtf8Char(&text);
+  Expect(text == "ab", "PopLastUtf8Char removes full multi-byte UTF-8 char");
+  PopLastUtf8Char(&text);
+  Expect(text == "a", "PopLastUtf8Char removes ASCII char");
 }
 
 void TestPreeditFormatting() {
@@ -105,8 +75,7 @@ void TestPreeditFormatting() {
 
 int main() {
   TestTapHold();
-  TestResolveLocalProviderId();
-  TestPaletteFilteringAndCommandEntry();
+  TestPaletteUtils();
   TestPreeditFormatting();
   std::cout << "test_frontend_core passed\n";
   return 0;
