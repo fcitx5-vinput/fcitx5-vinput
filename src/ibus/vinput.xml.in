@@ -14,7 +14,7 @@
       <language>zh</language>
       <license>GPL-3.0-or-later</license>
       <author>Vinput Contributors</author>
-      <icon>audio-input-microphone</icon>
+      <icon>vinput-gui</icon>
       <layout>default</layout>
       <longname>Vinput Voice Input</longname>
       <description>Voice input frontend for vinput-daemon</description>

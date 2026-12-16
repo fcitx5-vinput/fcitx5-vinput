@@ -1,0 +1,68 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <ibus.h>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "common/asr/recognition_result.h"
+#include "common/dbus/dbus_interface.h"
+#include "common/frontend/palette_session.h"
+
+#include "ibus/config/ibus_config.h"
+#include "ibus/dbus/dbus_client.h"
+
+namespace vinput::ibus {
+
+using SteadyClock = std::chrono::steady_clock;
+
+enum class ActiveHotkey : std::uint8_t { None, Trigger, Command };
+enum class MenuMode : std::uint8_t { None, Palette, Result };
+
+struct EngineState {
+  std::unique_ptr<DbusClient> dbus_client;
+  IbusConfig config = MakeDefaultIbusConfig();
+  std::filesystem::file_time_type config_mtime{};
+  bool config_loaded = false;
+  IBusLookupTable* lookup_table = nullptr;
+  vinput::frontend::PaletteSession palette;
+  std::vector<vinput::result::Candidate> result_candidates;
+  std::string active_scene;
+  vinput::dbus::Status status = vinput::dbus::Status::Idle;
+  ActiveHotkey active_hotkey = ActiveHotkey::None;
+  guint active_hotkey_val = IBUS_KEY_VoidSymbol;
+  MenuMode menu_mode = MenuMode::None;
+  SteadyClock::time_point press_time{};
+  bool focused = false;
+  bool hotkey_held = false;
+  bool tap_pending_start = false;
+  bool command_mode = false;
+  bool suppressed_result = false;
+  bool menu_key_pending = false;
+
+  ~EngineState() {
+    if (lookup_table != nullptr) {
+      g_object_unref(lookup_table);
+      lookup_table = nullptr;
+    }
+  }
+
+  void ResetHotkeyState() noexcept {
+    hotkey_held = false;
+    tap_pending_start = false;
+    active_hotkey = ActiveHotkey::None;
+    active_hotkey_val = IBUS_KEY_VoidSymbol;
+  }
+};
+
+bool IsActiveStatus(vinput::dbus::Status status) noexcept;
+void UpdatePreedit(IBusEngine* engine, const std::string& text);
+void CommitText(IBusEngine* engine, const std::string& text);
+void StartNewRecording(IBusEngine* engine, EngineState* state, ActiveHotkey hotkey);
+void StopCurrentRecording(IBusEngine* engine, EngineState* state);
+void CancelActiveSession(IBusEngine* engine, EngineState* state, bool commit_raw_text);
+
+} // namespace vinput::ibus

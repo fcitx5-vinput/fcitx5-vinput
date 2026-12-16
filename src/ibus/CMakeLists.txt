@@ -11,11 +11,8 @@ configure_file(
 )
 
 add_executable(
-  ibus-engine-vinput
-  config/ibus_config.cpp
-  dbus/dbus_client.cpp
-  main.cpp
-  vinput_engine.cpp
+  ibus-engine-vinput config/ibus_config.cpp core/vinput_engine.cpp dbus/dbus_client.cpp
+                     input/key_handler.cpp main.cpp menu/menu_view.cpp
 )
 
 target_include_directories(ibus-engine-vinput PRIVATE "${CMAKE_SOURCE_DIR}/src")

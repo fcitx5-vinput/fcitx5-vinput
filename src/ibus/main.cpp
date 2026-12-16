@@ -3,7 +3,7 @@
 
 #include "common/i18n.h"
 
-#include "ibus/vinput_engine.h"
+#include "ibus/core/vinput_engine.h"
 
 namespace {
 
@@ -48,11 +48,10 @@ int main(int argc, char* argv[]) {
     IBusComponent* component = ibus_component_new(
         kComponentName, "Vinput Voice Input Engine", "0.0.0", "GPL-3.0-or-later",
         "Vinput Contributors", "https://github.com/vinput-universe/vinput", "", "vinput");
-    ibus_component_add_engine(component,
-                              ibus_engine_desc_new(kEngineName, "Vinput Voice Input",
-                                                   "Voice input frontend for vinput-daemon", "zh",
-                                                   "GPL-3.0-or-later", "Vinput Contributors",
-                                                   "audio-input-microphone", "default"));
+    ibus_component_add_engine(
+        component, ibus_engine_desc_new(
+                       kEngineName, "Vinput Voice Input", "Voice input frontend for vinput-daemon",
+                       "zh", "GPL-3.0-or-later", "Vinput Contributors", "vinput-gui", "default"));
     ibus_bus_register_component(bus, component);
     g_object_unref(component);
   }
