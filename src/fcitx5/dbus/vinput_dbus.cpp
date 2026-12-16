@@ -18,13 +18,12 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unicodelib.h>
-#include <unicodelib_encodings.h>
 #include <utility>
 #include <vector>
 
 #include "common/asr/recognition_result.h"
 #include "common/dbus/dbus_interface.h"
+#include "common/frontend/preedit_format.h"
 #include "common/runtime/runtime_defaults.h"
 #include "common/scene/postprocess_scene.h"
 #include "common/utils/debug_log.h"
@@ -80,133 +79,7 @@ std::string DaemonNotRespondingPreeditText() {
   return _("Voice input daemon is not responding.");
 }
 
-struct GraphemeInfo {
-  size_t start{0};
-  size_t length{0};
-  size_t width{0};
-};
-
-std::vector<GraphemeInfo> ExtractGraphemes(const std::u32string& u32) {
-  std::vector<GraphemeInfo> graphemes;
-  size_t i = 0;
-  while (i < u32.size()) {
-    const auto glen = unicode::grapheme_length(u32.data() + i, u32.size() - i);
-    const auto gwidth = static_cast<size_t>(
-        std::max(0, unicode::width(u32.data() + i, glen, unicode::AmbiguousWidth::Wide)));
-    graphemes.push_back({i, glen, gwidth});
-    i += glen;
-  }
-  return graphemes;
-}
-
-std::string SubstringUtf8(const std::u32string& u32, size_t pos,
-                          size_t count = std::u32string::npos) {
-  const std::u32string sub = u32.substr(pos, count);
-  std::string result;
-  unicode::utf8::encode(sub.data(), sub.size(), result);
-  return result;
-}
-
-std::string TruncateTailOnly(const std::u32string& u32, const std::vector<GraphemeInfo>& graphemes,
-                             size_t max_width) {
-  size_t cur_width = 0;
-  size_t tail_start_idx = graphemes.size();
-  for (size_t g = graphemes.size(); g > 0; --g) {
-    const auto& gi = graphemes[g - 1];
-    if (cur_width + gi.width > max_width) {
-      break;
-    }
-    cur_width += gi.width;
-    tail_start_idx = g - 1;
-  }
-  if (tail_start_idx >= graphemes.size()) {
-    return {};
-  }
-  return SubstringUtf8(u32, graphemes[tail_start_idx].start);
-}
-
-std::string TruncateHeadAndTail(const std::u32string& u32,
-                                const std::vector<GraphemeInfo>& graphemes, size_t max_width,
-                                size_t ellipsis_width, std::string_view ellipsis) {
-  const size_t available_content_width = max_width - ellipsis_width;
-  size_t target_head_width = std::max<size_t>(6, std::min<size_t>(14, available_content_width / 4));
-  if (target_head_width >= available_content_width) {
-    target_head_width = available_content_width / 2;
-  }
-  const size_t target_tail_width = available_content_width - target_head_width;
-
-  size_t head_count = 0;
-  size_t cur_head_width = 0;
-  for (const auto& gi : graphemes) {
-    if (cur_head_width + gi.width > target_head_width) {
-      break;
-    }
-    cur_head_width += gi.width;
-    ++head_count;
-  }
-
-  size_t tail_start_idx = graphemes.size();
-  size_t cur_tail_width = 0;
-  for (size_t g = graphemes.size(); g > head_count; --g) {
-    const auto& gi = graphemes[g - 1];
-    if (cur_tail_width + gi.width > target_tail_width) {
-      break;
-    }
-    cur_tail_width += gi.width;
-    tail_start_idx = g - 1;
-  }
-
-  const std::string head_str =
-      (head_count > 0)
-          ? SubstringUtf8(u32, 0,
-                          graphemes[head_count - 1].start + graphemes[head_count - 1].length)
-          : std::string{};
-  const std::string tail_str = (tail_start_idx < graphemes.size())
-                                   ? SubstringUtf8(u32, graphemes[tail_start_idx].start)
-                                   : std::string{};
-
-  std::string result;
-  result.reserve(head_str.size() + ellipsis.size() + tail_str.size());
-  result.append(head_str);
-  result.append(ellipsis);
-  result.append(tail_str);
-  return result;
-}
-
-std::string LimitPreviewText(std::string_view text, int max_display_width) {
-  if (max_display_width <= 0 || text.empty()) {
-    return std::string(text);
-  }
-  const auto max_width = static_cast<size_t>(max_display_width);
-  std::u32string u32;
-  unicode::utf8::decode(text.data(), text.size(), u32);
-  const auto total_width =
-      static_cast<size_t>(std::max(0, unicode::width(u32, unicode::AmbiguousWidth::Wide)));
-  if (total_width <= max_width) {
-    return std::string(text);
-  }
-
-  constexpr std::string_view ellipsis = "...";
-  std::u32string ellipsis_u32;
-  unicode::utf8::decode(ellipsis.data(), ellipsis.size(), ellipsis_u32);
-  const auto ellipsis_width =
-      static_cast<size_t>(std::max(0, unicode::width(ellipsis_u32, unicode::AmbiguousWidth::Wide)));
-
-  const auto graphemes = ExtractGraphemes(u32);
-  if (max_width <= ellipsis_width + 4) {
-    return TruncateTailOnly(u32, graphemes, max_width);
-  }
-  return TruncateHeadAndTail(u32, graphemes, max_width, ellipsis_width, ellipsis);
-}
-
-std::string ComposeLivePreedit(const std::string& transcript_text, const std::string& fallback_text,
-                               int max_display_width = 0) {
-  if (transcript_text.empty()) {
-    return fallback_text;
-  }
-
-  return LimitPreviewText(transcript_text, max_display_width);
-}
+using vinput::frontend::ComposeLivePreedit;
 
 std::string RenderMethodCallFailure(std::string_view error_name, std::string_view error_message,
                                     std::string fallback) {

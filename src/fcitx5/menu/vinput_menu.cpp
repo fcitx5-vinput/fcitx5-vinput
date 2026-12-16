@@ -37,6 +37,7 @@
 #include "common/config/core_config_types.h"
 #include "common/config/core_config_view.h"
 #include "common/dbus/dbus_interface.h"
+#include "common/frontend/palette_core.h"
 #include "common/llm/provider_model_cache.h"
 #include "common/registry/registry_i18n.h"
 #include "common/runtime/runtime_defaults.h"
@@ -101,20 +102,7 @@ bool MatchesAllTerms(const std::string& haystack, const std::string& query) {
   });
 }
 
-void PopLastUtf8Char(std::string* text) {
-  if (text == nullptr || text->empty()) {
-    return;
-  }
-
-  std::size_t pos = text->size();
-  while (pos > 0) {
-    --pos;
-    if ((static_cast<unsigned char>((*text)[pos]) & 0xC0) != 0x80) {
-      break;
-    }
-  }
-  text->erase(pos);
-}
+using vinput::frontend::PopLastUtf8Char;
 
 ParsedPaletteQuery ParsePaletteQuery(std::string_view raw_query,
                                      const PaletteCommandRegistry& registry) {
@@ -479,8 +467,9 @@ void AppendLocalAsrItems(const CoreConfig& config,
   if (items == nullptr) {
     return;
   }
+  const std::string local_provider_id = vinput::frontend::ResolveLocalAsrProviderId(config);
   const auto& active_provider = config.asr.activeProvider;
-  const bool is_local_active = (active_provider == "sherpa-onnx" || active_provider.empty());
+  const bool is_local_active = (active_provider == local_provider_id || active_provider.empty());
   const ModelManager model_mgr;
   const auto local_models = model_mgr.ListDetailed(CoreConfigView(config).PreferredLocalModel());
 
@@ -499,7 +488,7 @@ void AppendLocalAsrItems(const CoreConfig& config,
         .comment = std::move(comment),
         .search_text = m.id + " " + display + " asr",
         .active = is_active,
-        .provider_id = "sherpa-onnx",
+        .provider_id = local_provider_id,
         .model_id = m.id,
         .scene_id = {},
         .adapter_id = {},

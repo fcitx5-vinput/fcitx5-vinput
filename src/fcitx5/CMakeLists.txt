@@ -28,6 +28,7 @@ target_include_directories(addon_core PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_CUR
 target_link_libraries(
   addon_core
   PUBLIC config
+         frontend
          Fcitx5::Core
          Fcitx5::Config
          Fcitx5::Module::DBus
