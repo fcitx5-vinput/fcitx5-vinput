@@ -13,15 +13,22 @@
 #include <variant>
 
 #include "common/frontend/palette_core.h"
+#include "common/frontend/palette_session.h"
 #include "common/i18n.h"
 
 #include "fcitx4/config/fcitx4_config.h"
 #include "fcitx4/core/vinput_module.h"
-#include "fcitx4/menu/palette_session.h"
 
 namespace vinput::fcitx4 {
 
 namespace {
+
+using vinput::frontend::AppendCodepointUtf8;
+using vinput::frontend::PaletteBackendOps;
+using vinput::frontend::PaletteContinueQuery;
+using vinput::frontend::PaletteDone;
+using vinput::frontend::PaletteError;
+using vinput::frontend::PaletteKind;
 
 constexpr int kMenuPageSize = 9;
 
@@ -218,16 +225,6 @@ struct FocusIdentity {
   std::string id;
 };
 
-int FindVisibleIndexByIdentity(const PaletteSession& palette, const FocusIdentity& target) {
-  for (std::size_t i = 0; i < palette.VisibleCount(); ++i) {
-    const auto* item = palette.VisibleItem(i);
-    if (item != nullptr && item->kind == target.kind && item->id == target.id) {
-      return static_cast<int>(i);
-    }
-  }
-  return -1;
-}
-
 int CurrentMenuFocusIndex(FcitxInstance* instance) {
   FcitxInputState* input = FcitxInstanceGetInputState(instance);
   if (!input) {
@@ -248,7 +245,8 @@ void RebuildPaletteMenuWithFocus(VinputModule* mod, int fallback_focus,
   int focus_index = mod->palette.ActiveVisibleIndex();
   if (count > 0) {
     const int matched =
-        target_identity ? FindVisibleIndexByIdentity(mod->palette, *target_identity) : -1;
+        target_identity ? mod->palette.FindVisibleIndex(target_identity->kind, target_identity->id)
+                        : -1;
     if (matched >= 0) {
       focus_index = matched;
     } else if (fallback_focus >= 0) {

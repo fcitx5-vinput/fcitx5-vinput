@@ -13,7 +13,7 @@ set(VINPUT_FCITX4_CONFIGDESC_DIR
 
 add_library(
   fcitx4-vinput MODULE config/fcitx4_config.cpp core/vinput_module.cpp dbus/dbus_client.cpp
-                       input/key_filter.cpp menu/menu_view.cpp menu/palette_session.cpp
+                       input/key_filter.cpp menu/menu_view.cpp
 )
 
 set_target_properties(fcitx4-vinput PROPERTIES PREFIX "" OUTPUT_NAME "fcitx-vinput")

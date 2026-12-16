@@ -11,10 +11,10 @@
 
 #include "common/asr/recognition_result.h"
 #include "common/dbus/dbus_interface.h"
+#include "common/frontend/palette_session.h"
 
 #include "fcitx4/config/fcitx4_config.h"
 #include "fcitx4/dbus/dbus_client.h"
-#include "fcitx4/menu/palette_session.h"
 
 namespace vinput::fcitx4 {
 
@@ -27,7 +27,7 @@ struct VinputModule {
   FcitxInstance* instance = nullptr;
   VinputConfig config{};
   std::unique_ptr<DbusClient> dbus_client;
-  PaletteSession palette;
+  vinput::frontend::PaletteSession palette;
   std::vector<vinput::result::Candidate> result_candidates;
   std::string active_scene;
   vinput::dbus::Status status = vinput::dbus::Status::Idle;

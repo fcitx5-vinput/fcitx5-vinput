@@ -1,4 +1,4 @@
-#include "fcitx4/menu/palette_session.h"
+#include "common/frontend/palette_session.h"
 
 #include <algorithm>
 #include <cctype>
@@ -29,7 +29,7 @@
 #include "common/registry/registry_i18n.h"
 #include "common/scene/postprocess_scene.h"
 
-namespace vinput::fcitx4 {
+namespace vinput::frontend {
 
 namespace {
 
@@ -197,7 +197,7 @@ void AppendModelItems(const CoreConfig& config, std::vector<PaletteItem>* items)
 void AppendAsrItems(const CoreConfig& config, const vinput::registry::I18nMap& i18n_map,
                     std::vector<PaletteItem>* items) {
 #if VINPUT_ENABLE_LOCAL_ASR
-  const std::string local_id = vinput::frontend::ResolveLocalAsrProviderId(config);
+  const std::string local_id = ResolveLocalAsrProviderId(config);
   const bool local_active =
       config.asr.activeProvider.empty() || config.asr.activeProvider == local_id;
   const ModelManager model_mgr;
@@ -318,7 +318,7 @@ PaletteActionOutcome ExecuteAsr(const PaletteItem& item, const PaletteBackendOps
   const std::string display_title = DisplayTitle(item);
 #if !VINPUT_ENABLE_LOCAL_ASR
   const auto* prov = CoreConfigView(config).AsrProvider(item.provider_id);
-  if (prov && std::holds_alternative<LocalAsrProvider>(*prov)) {
+  if (prov != nullptr && std::holds_alternative<LocalAsrProvider>(*prov)) {
     const std::string title = (item.model_id.empty() && !item.title.empty())
                                   ? item.title
                                   : vinput::registry::LoadCachedTitle(item.provider_id);
@@ -382,10 +382,14 @@ PaletteActionOutcome ExecuteProcess(const PaletteItem& item, const PaletteBacken
 } // namespace
 
 void PaletteSession::Reload(const std::vector<vinput::dbus::ClientStatus>* cached_statuses) {
+  ReloadFromConfig(LoadCoreConfig(), cached_statuses);
+}
+
+void PaletteSession::ReloadFromConfig(
+    const CoreConfig& config, const std::vector<vinput::dbus::ClientStatus>* cached_statuses) {
   items_.clear();
   AppendCommandItems(&items_);
 
-  const auto config = LoadCoreConfig();
   const auto i18n_map =
       vinput::registry::LoadMergedCachedI18nMap(vinput::registry::DetectPreferredLocale(), nullptr);
 
@@ -438,6 +442,16 @@ int PaletteSession::ActiveVisibleIndex() const noexcept {
     }
   }
   return 0;
+}
+
+int PaletteSession::FindVisibleIndex(PaletteKind kind, std::string_view id) const noexcept {
+  for (std::size_t i = 0; i < filtered_indices_.size(); ++i) {
+    const auto& item = items_[filtered_indices_[i]];
+    if (item.kind == kind && item.id == id) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
 }
 
 std::string PaletteSession::MenuTitle() const {
@@ -516,4 +530,4 @@ void AppendCodepointUtf8(std::uint32_t cp, std::string* out) {
   }
 }
 
-} // namespace vinput::fcitx4
+} // namespace vinput::frontend

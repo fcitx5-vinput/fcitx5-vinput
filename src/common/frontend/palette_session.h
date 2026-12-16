@@ -4,13 +4,14 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 #include "common/config/core_config_types.h"
 #include "common/dbus/dbus_interface.h"
 
-namespace vinput::fcitx4 {
+namespace vinput::frontend {
 
 enum class PaletteKind : std::uint8_t {
   CommandEntry,
@@ -58,6 +59,8 @@ struct PaletteBackendOps {
 class PaletteSession {
 public:
   void Reload(const std::vector<vinput::dbus::ClientStatus>* cached_statuses = nullptr);
+  void ReloadFromConfig(const CoreConfig& config,
+                        const std::vector<vinput::dbus::ClientStatus>* cached_statuses = nullptr);
   void SetQuery(std::string query);
   void Clear();
 
@@ -65,6 +68,7 @@ public:
   [[nodiscard]] std::size_t VisibleCount() const noexcept { return filtered_indices_.size(); }
   [[nodiscard]] const PaletteItem* VisibleItem(std::size_t visible_index) const noexcept;
   [[nodiscard]] int ActiveVisibleIndex() const noexcept;
+  [[nodiscard]] int FindVisibleIndex(PaletteKind kind, std::string_view id) const noexcept;
   [[nodiscard]] std::string MenuTitle() const;
   [[nodiscard]] PaletteActionOutcome ExecuteVisible(std::size_t visible_index,
                                                     const PaletteBackendOps& ops) const;
@@ -79,4 +83,4 @@ private:
 
 void AppendCodepointUtf8(std::uint32_t cp, std::string* out);
 
-} // namespace vinput::fcitx4
+} // namespace vinput::frontend

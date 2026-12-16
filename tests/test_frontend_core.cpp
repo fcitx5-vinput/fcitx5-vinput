@@ -2,19 +2,27 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <variant>
+#include <vector>
 
 #include "common/config/core_config_types.h"
 #include "common/dbus/dbus_interface.h"
 #include "common/frontend/palette_core.h"
+#include "common/frontend/palette_session.h"
 #include "common/frontend/preedit_format.h"
 #include "common/frontend/tap_hold.h"
 
 namespace {
 
 using std::chrono::milliseconds;
+using vinput::frontend::AppendCodepointUtf8;
 using vinput::frontend::ComposeLivePreedit;
 using vinput::frontend::EvaluateTapHoldTiming;
 using vinput::frontend::LimitPreviewText;
+using vinput::frontend::PaletteBackendOps;
+using vinput::frontend::PaletteContinueQuery;
+using vinput::frontend::PaletteKind;
+using vinput::frontend::PaletteSession;
 using vinput::frontend::PopLastUtf8Char;
 using vinput::frontend::ResolveLocalAsrProviderId;
 using vinput::frontend::StatusPreeditText;
@@ -78,12 +86,62 @@ void TestPreeditFormatting() {
   Expect(folded.size() < cjk.size(), "Folded text is shorter than original");
 }
 
+void TestPaletteSession() {
+  PaletteSession session;
+  session.Reload(nullptr);
+  Expect(session.VisibleCount() == 4, "Default empty query lists 4 top-level palette commands");
+
+  CoreConfig cfg;
+  SceneDefinition s1;
+  s1.id = "raw";
+  s1.label = "Raw";
+  SceneDefinition s2;
+  s2.id = "translate";
+  s2.label = "Translate";
+  cfg.scenes.definitions = {s1, s2};
+  cfg.scenes.activeScene = "translate";
+
+  ClientSpec trig;
+  trig.id = "trigger.demo";
+  cfg.triggers.push_back(trig);
+  const std::vector<vinput::dbus::ClientStatus> statuses = {
+      {.id = "trigger.demo", .running = true, .pid = 4242},
+  };
+
+  session.ReloadFromConfig(cfg, &statuses);
+  Expect(session.VisibleCount() == 4, "ReloadFromConfig starts with 4 commands");
+  const auto outcome = session.ExecuteVisible(0, PaletteBackendOps{});
+  Expect(std::holds_alternative<PaletteContinueQuery>(outcome),
+         "Executing command entry returns PaletteContinueQuery");
+
+  session.SetQuery("/scene ");
+  Expect(session.VisibleCount() == 2, "/scene query lists configured scenes");
+  Expect(session.ActiveVisibleIndex() == 1, "Active scene index is highlighted");
+  Expect(session.FindVisibleIndex(PaletteKind::Scene, "translate") == 1,
+         "FindVisibleIndex locates scene by identity");
+  Expect(!session.MenuTitle().empty(), "MenuTitle returns non-empty title");
+
+  session.SetQuery("/proc ");
+  Expect(session.VisibleCount() == 1, "/proc query lists configured client");
+  const auto* proc_item = session.VisibleItem(0);
+  Expect(proc_item != nullptr && proc_item->active, "Cached running status marks process active");
+
+  std::string utf8;
+  AppendCodepointUtf8(U'A', &utf8);
+  AppendCodepointUtf8(0x4E2DU, &utf8);
+  Expect(utf8 == "A\xE4\xB8\xAD", "AppendCodepointUtf8 encodes ASCII and CJK");
+
+  session.Clear();
+  Expect(session.VisibleCount() == 0 && session.Query().empty(), "Clear resets query and items");
+}
+
 } // namespace
 
 int main() {
   TestTapHold();
   TestPaletteUtils();
   TestPreeditFormatting();
+  TestPaletteSession();
   std::cout << "test_frontend_core passed\n";
   return 0;
 }

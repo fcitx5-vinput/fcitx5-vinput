@@ -88,7 +88,10 @@ if (VINPUT_BUILD_FCITX5_ADDON
     OR VINPUT_BUILD_IBUS_FRONTEND
     OR BUILD_TESTING
 )
-  add_library(frontend STATIC frontend/palette_core.cpp frontend/preedit_format.cpp)
+  add_library(
+    frontend STATIC frontend/palette_core.cpp frontend/palette_session.cpp
+                    frontend/preedit_format.cpp
+  )
 
   set_target_properties(
     frontend PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME "vinput-frontend"
