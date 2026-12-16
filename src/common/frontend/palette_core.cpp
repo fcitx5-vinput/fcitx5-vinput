@@ -5,15 +5,15 @@
 #include <variant>
 
 #include "common/config/core_config_types.h"
+#include "common/config/core_config_view.h"
 
 namespace vinput::frontend {
 
 std::string ResolveLocalAsrProviderId(const CoreConfig& config) {
-  for (const auto& prov : config.asr.providers) {
-    if (const auto* local = std::get_if<LocalAsrProvider>(&prov)) {
-      if (!local->id.empty()) {
-        return local->id;
-      }
+  if (const auto* prov = CoreConfigView(config).PreferredLocalAsrProvider(); prov != nullptr) {
+    if (const auto* local = std::get_if<LocalAsrProvider>(prov);
+        local != nullptr && !local->id.empty()) {
+      return local->id;
     }
   }
   return "sherpa-onnx";

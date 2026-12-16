@@ -213,6 +213,21 @@ boolean HandleMenuNavKey(VinputModule* mod, FcitxCandidateWordList* cand_list, F
   return false;
 }
 
+struct FocusIdentity {
+  PaletteKind kind = PaletteKind::Scene;
+  std::string id;
+};
+
+int FindVisibleIndexByIdentity(const PaletteSession& palette, const FocusIdentity& target) {
+  for (std::size_t i = 0; i < palette.VisibleCount(); ++i) {
+    const auto* item = palette.VisibleItem(i);
+    if (item != nullptr && item->kind == target.kind && item->id == target.id) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
 int CurrentMenuFocusIndex(FcitxInstance* instance) {
   FcitxInputState* input = FcitxInstanceGetInputState(instance);
   if (!input) {
@@ -223,30 +238,22 @@ int CurrentMenuFocusIndex(FcitxInstance* instance) {
   return focused ? FcitxCandidateWordGetIndex(cand_list, focused) : -1;
 }
 
-} // namespace
-
-void CloseMenu(VinputModule* mod) {
-  if (!mod || mod->menu_mode == MenuMode::None) {
-    return;
-  }
-  mod->menu_mode = MenuMode::None;
-  mod->menu_key_pending = false;
-  mod->palette.Clear();
-  mod->result_candidates.clear();
-  FcitxInstanceCleanInputWindow(mod->instance);
-  FcitxUIUpdateInputWindow(mod->instance);
-}
-
-void RebuildPaletteMenu(VinputModule* mod, bool preserve_focus) {
+void RebuildPaletteMenuWithFocus(VinputModule* mod, int fallback_focus,
+                                 const FocusIdentity* target_identity) {
   if (!mod) {
     return;
   }
-  const int prev_focus = preserve_focus ? CurrentMenuFocusIndex(mod->instance) : -1;
   FcitxCandidateWordList* cand_list = PrepareVerticalCandidateList(mod->instance);
   const std::size_t count = mod->palette.VisibleCount();
   int focus_index = mod->palette.ActiveVisibleIndex();
-  if (preserve_focus && prev_focus >= 0 && count > 0) {
-    focus_index = std::min(prev_focus, static_cast<int>(count - 1));
+  if (count > 0) {
+    const int matched =
+        target_identity ? FindVisibleIndexByIdentity(mod->palette, *target_identity) : -1;
+    if (matched >= 0) {
+      focus_index = matched;
+    } else if (fallback_focus >= 0) {
+      focus_index = std::min(fallback_focus, static_cast<int>(count - 1));
+    }
   }
 
   for (std::size_t i = 0; i < count; ++i) {
@@ -270,6 +277,28 @@ void RebuildPaletteMenu(VinputModule* mod, bool preserve_focus) {
   FcitxUIUpdateInputWindow(mod->instance);
 }
 
+} // namespace
+
+void CloseMenu(VinputModule* mod) {
+  if (!mod || mod->menu_mode == MenuMode::None) {
+    return;
+  }
+  mod->menu_mode = MenuMode::None;
+  mod->menu_key_pending = false;
+  mod->palette.Clear();
+  mod->result_candidates.clear();
+  FcitxInstanceCleanInputWindow(mod->instance);
+  FcitxUIUpdateInputWindow(mod->instance);
+}
+
+void RebuildPaletteMenu(VinputModule* mod, bool preserve_focus) {
+  if (!mod) {
+    return;
+  }
+  const int prev_focus = preserve_focus ? CurrentMenuFocusIndex(mod->instance) : -1;
+  RebuildPaletteMenuWithFocus(mod, prev_focus, nullptr);
+}
+
 void OpenPaletteMenu(VinputModule* mod) {
   if (!mod) {
     return;
@@ -287,8 +316,17 @@ void HandleClientStatuses(VinputModule* mod,
   if (!mod || mod->menu_mode != MenuMode::Palette) {
     return;
   }
+  const int prev_focus = CurrentMenuFocusIndex(mod->instance);
+  FocusIdentity target{};
+  bool has_target = false;
+  if (prev_focus >= 0) {
+    if (const auto* item = mod->palette.VisibleItem(static_cast<std::size_t>(prev_focus))) {
+      target = {.kind = item->kind, .id = item->id};
+      has_target = true;
+    }
+  }
   mod->palette.Reload(&statuses);
-  RebuildPaletteMenu(mod, true);
+  RebuildPaletteMenuWithFocus(mod, prev_focus, has_target ? &target : nullptr);
 }
 
 void OpenResultMenu(VinputModule* mod, const vinput::result::Payload& payload) {

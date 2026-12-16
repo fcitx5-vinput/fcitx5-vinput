@@ -50,6 +50,13 @@ void TestPaletteUtils() {
   Expect(ResolveLocalAsrProviderId(cfg) == "my-local-asr",
          "Custom local ASR provider ID must be preserved");
 
+  LocalAsrProvider second;
+  second.id = "sherpa-onnx";
+  cfg.asr.providers.emplace_back(second);
+  cfg.asr.activeProvider = "sherpa-onnx";
+  Expect(ResolveLocalAsrProviderId(cfg) == "sherpa-onnx",
+         "Active local ASR provider ID takes precedence over first local provider");
+
   std::string text = "ab中";
   PopLastUtf8Char(&text);
   Expect(text == "ab", "PopLastUtf8Char removes full multi-byte UTF-8 char");

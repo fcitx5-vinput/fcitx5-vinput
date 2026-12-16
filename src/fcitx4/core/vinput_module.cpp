@@ -93,8 +93,11 @@ void HandleRecognitionPartial(VinputModule* mod, const std::string& text) {
       !IsActiveStatus(mod->status) || text.empty()) {
     return;
   }
-  UpdatePreedit(mod->instance,
-                ComposeLivePreedit(text, {}, mod->config.max_streaming_display_width));
+  std::string preview = ComposeLivePreedit(text, {}, mod->config.max_streaming_display_width);
+  if (preview.empty()) {
+    preview = ".";
+  }
+  UpdatePreedit(mod->instance, preview);
 }
 
 void HandleRecognitionResult(VinputModule* mod, const std::string& payload) {
