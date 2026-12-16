@@ -1,8 +1,7 @@
 #include <algorithm>
-#include <cctype>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <fcitx-utils/dbus/message.h>
 #include <fcitx-utils/i18n.h>
 #include <fcitx-utils/key.h>
@@ -14,39 +13,28 @@
 #include <fcitx/text.h>
 #include <fcitx/userinterface.h>
 #include <initializer_list>
-#include <iterator>
 #include <memory>
-#include <sstream>
 #include <string>
-#include <string_view>
-#include <sys/types.h>
-#include <unordered_map>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
 
-#include "config.h"
-#if VINPUT_ENABLE_LOCAL_ASR
-#include "common/asr/model_manager.h"
-#endif
-#include <fmt/printf.h>
-
 #include "common/asr/recognition_result.h"
-#include "common/client/client_manager.h"
-#include "common/config/core_config.h"
-#include "common/config/core_config_types.h"
-#include "common/config/core_config_view.h"
 #include "common/dbus/dbus_interface.h"
 #include "common/frontend/palette_core.h"
-#include "common/llm/provider_model_cache.h"
-#include "common/registry/registry_i18n.h"
+#include "common/frontend/palette_session.h"
 #include "common/runtime/runtime_defaults.h"
-#include "common/scene/postprocess_scene.h"
 
 #include "core/vinput.h"
-#include "menu/palette_command.h"
 
 namespace {
+
+using vinput::frontend::PaletteBackendOps;
+using vinput::frontend::PaletteContinueQuery;
+using vinput::frontend::PaletteDone;
+using vinput::frontend::PaletteError;
+using vinput::frontend::PopLastUtf8Char;
 
 // fcitx::Key::digitSelection() was added in Fcitx5 5.0.20 (Ubuntu 22.04 ships 5.0.14).
 int DigitSelection(const fcitx::Key& key) {
@@ -66,98 +54,6 @@ int DigitSelection(const fcitx::Key& key) {
   }
   return digit >= 0 ? (digit + 9) % 10 : -1;
 #endif
-}
-
-struct ParsedPaletteQuery {
-  const PaletteCommand* command = nullptr;
-  std::string terms;
-  bool is_command_mode = false;
-};
-
-std::string NormalizeSearchText(std::string text) {
-  std::ranges::transform(text, text.begin(),
-                         [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-  return text;
-}
-
-std::vector<std::string> SplitSearchTerms(const std::string& text) {
-  std::vector<std::string> terms;
-  std::istringstream stream(NormalizeSearchText(text));
-  std::string term;
-  while (stream >> term) {
-    terms.push_back(std::move(term));
-  }
-  return terms;
-}
-
-bool MatchesAllTerms(const std::string& haystack, const std::string& query) {
-  if (query.empty()) {
-    return true;
-  }
-
-  const std::string normalized_haystack = NormalizeSearchText(haystack);
-  const auto terms = SplitSearchTerms(query);
-  return std::ranges::all_of(terms, [&](const std::string& term) {
-    return normalized_haystack.find(term) != std::string::npos;
-  });
-}
-
-using vinput::frontend::PopLastUtf8Char;
-
-ParsedPaletteQuery ParsePaletteQuery(std::string_view raw_query,
-                                     const PaletteCommandRegistry& registry) {
-  ParsedPaletteQuery res;
-  std::string_view q = raw_query;
-  while (!q.empty() && std::isspace(static_cast<unsigned char>(q.front())) != 0) {
-    q.remove_prefix(1);
-  }
-
-  if (q.empty()) {
-    return res;
-  }
-
-  if (q.front() == '/') {
-    res.is_command_mode = true;
-    q.remove_prefix(1);
-
-    std::size_t token_end = 0;
-    while (token_end < q.size() && std::isspace(static_cast<unsigned char>(q[token_end])) == 0 &&
-           q[token_end] != '/') {
-      ++token_end;
-    }
-
-    const std::string_view token = q.substr(0, token_end);
-    if (!token.empty()) {
-      res.command = registry.findByNameOrAlias(token);
-    }
-    q.remove_prefix(token_end);
-  }
-
-  while (!q.empty() &&
-         (std::isspace(static_cast<unsigned char>(q.front())) != 0 || q.front() == '/')) {
-    q.remove_prefix(1);
-  }
-  res.terms = std::string(q);
-  return res;
-}
-
-std::string PaletteMenuTitle(const ParsedPaletteQuery& parsed) {
-  if (parsed.command != nullptr) {
-    if (!parsed.terms.empty()) {
-      return parsed.command->title + ": " + parsed.terms;
-    }
-    return parsed.command->title;
-  }
-
-  if (parsed.is_command_mode) {
-    return _("Command Palette");
-  }
-
-  if (!parsed.terms.empty()) {
-    return fmt::sprintf(_("Search: %s"), parsed.terms.c_str());
-  }
-
-  return _("Command Palette");
 }
 
 std::string ResultMenuTitle(std::size_t count) {
@@ -345,28 +241,6 @@ private:
 using PaletteCandidateWord = IndexedCandidateWord<&VinputEngine::selectPaletteItem>;
 using ResultCandidateWord = IndexedCandidateWord<&VinputEngine::selectResultCandidate>;
 
-bool IsPaletteItemVisible(const PaletteItem& item, const ParsedPaletteQuery& parsed,
-                          std::string_view query) {
-  if (item.is_command_entry) {
-    if (query.empty()) {
-      return true;
-    }
-    return parsed.is_command_mode && parsed.command == nullptr &&
-           (parsed.terms.empty() || MatchesAllTerms(item.search_text, parsed.terms));
-  }
-
-  if (query.empty()) {
-    return false;
-  }
-
-  if (parsed.command != nullptr) {
-    return (item.category == parsed.command->category) &&
-           (parsed.terms.empty() || MatchesAllTerms(item.search_text, parsed.terms));
-  }
-
-  return !parsed.is_command_mode && MatchesAllTerms(item.search_text, parsed.terms);
-}
-
 bool IsHandledPaletteMenuKey(const fcitx::Key& key, bool printable) {
   return IsPagePrevKey(key) || IsPageNextKey(key) || DigitSelection(key) >= 0 ||
          IsBackspaceKey(key) || IsUpKey(key) || IsDownKey(key) || IsEnterKey(key) ||
@@ -399,10 +273,6 @@ bool HandlePaletteQueryEditing(const fcitx::Key& key, bool printable, std::strin
   return false;
 }
 
-// Palette and result menus share digit/cursor/enter dispatch, but their key
-// predicates genuinely differ: the palette uses the normalizing `IsUpKey` family
-// while the result menu tests raw key syms. Callers therefore supply predicates
-// instead of the helpers being unified.
 template <typename UpPred, typename DownPred, typename EnterPred>
 bool HandleIndexedCandidateAction(const fcitx::Key& key, fcitx::CandidateList* list,
                                   fcitx::InputContext* ic, UpPred is_up, DownPred is_down,
@@ -426,10 +296,7 @@ bool HandleIndexedCandidateAction(const fcitx::Key& key, fcitx::CandidateList* l
     ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
     return true;
   }
-  if (!is_enter(key)) {
-    return false;
-  }
-  if (list->empty()) {
+  if (!is_enter(key) || list->empty()) {
     return false;
   }
   const int index = std::max(list->cursorIndex(), 0);
@@ -460,377 +327,26 @@ bool HandleResultCandidateAction(const fcitx::Key& key, fcitx::CandidateList* li
       [](const fcitx::Key& k) { return k.check(FcitxKey_Return) || k.check(FcitxKey_KP_Enter); });
 }
 
-#if VINPUT_ENABLE_LOCAL_ASR
-void AppendLocalAsrItems(const CoreConfig& config,
-                         const std::unordered_map<std::string, std::string>& i18n_map,
-                         std::vector<PaletteItem>* items) {
-  if (items == nullptr) {
-    return;
-  }
-  const std::string local_provider_id = vinput::frontend::ResolveLocalAsrProviderId(config);
-  const auto& active_provider = config.asr.activeProvider;
-  const bool is_local_active = (active_provider == local_provider_id || active_provider.empty());
-  const ModelManager model_mgr;
-  const auto local_models = model_mgr.ListDetailed(CoreConfigView(config).PreferredLocalModel());
-
-  for (const auto& m : local_models) {
-    if (m.state == ModelState::Broken) {
-      continue;
-    }
-    const bool is_active = is_local_active && (m.state == ModelState::Active);
-    const std::string display = vinput::registry::LookupTitle(i18n_map, m.id);
-    std::string comment = is_active ? _("ASR *") : _("ASR");
-    items->push_back(PaletteItem{
-        .category = PaletteCategory::Asr,
-        .id = m.id,
-        .title = display,
-        .text = display,
-        .comment = std::move(comment),
-        .search_text = m.id + " " + display + " asr",
-        .active = is_active,
-        .provider_id = local_provider_id,
-        .model_id = m.id,
-        .scene_id = {},
-        .adapter_id = {},
-        .is_command_entry = false,
-        .command_token = {},
-    });
-  }
-}
-#endif
-
-void AppendCloudAsrItems(const CoreConfig& config,
-                         const std::unordered_map<std::string, std::string>& i18n_map,
-                         std::vector<PaletteItem>* items) {
-  if (items == nullptr) {
-    return;
-  }
-  for (const auto& prov : config.asr.providers) {
-    if (std::holds_alternative<LocalAsrProvider>(prov)) {
-      continue;
-    }
-    const std::string pid = AsrProviderId(prov);
-    if (pid.empty()) {
-      continue;
-    }
-    const bool is_active = (pid == config.asr.activeProvider);
-    const std::string title = vinput::registry::LookupTitle(i18n_map, pid);
-    std::string comment = is_active ? _("ASR *") : _("ASR");
-    std::string search_text = pid;
-    search_text += ' ';
-    search_text += title;
-    search_text += " asr";
-    items->push_back(PaletteItem{
-        .category = PaletteCategory::Asr,
-        .id = pid,
-        .title = title,
-        .text = title,
-        .comment = std::move(comment),
-        .search_text = std::move(search_text),
-        .active = is_active,
-        .provider_id = pid,
-        .model_id = {},
-        .scene_id = {},
-        .adapter_id = {},
-        .is_command_entry = false,
-        .command_token = {},
-    });
-  }
-}
-
-std::vector<PaletteItem> LoadAsrItems() {
-  std::vector<PaletteItem> items;
-  const auto config = LoadCoreConfig();
-  const auto i18n_map =
-      vinput::registry::LoadMergedCachedI18nMap(vinput::registry::DetectPreferredLocale(), nullptr);
-#if VINPUT_ENABLE_LOCAL_ASR
-  AppendLocalAsrItems(config, i18n_map, &items);
-#endif
-  AppendCloudAsrItems(config, i18n_map, &items);
-  return items;
-}
-
-std::string FormatClientComment(bool running, pid_t pid, bool auto_start) {
-  std::string status = _("stopped");
-  if (running) {
-    status = (pid > 0) ? fmt::sprintf(_("running (%d)"), pid) : _("running");
-  }
-  if (auto_start) {
-    status += _(" [autostart]");
-  }
-  return status;
-}
-
-PaletteItem BuildClientPaletteItem(const ClientSpec& client, bool is_trigger, bool running,
-                                   pid_t pid, const vinput::registry::I18nMap& i18n_map) {
-  const std::string title = vinput::registry::LookupTitle(i18n_map, client.id);
-  const std::string type_label = is_trigger ? _("[Trigger]") : _("[Receiver]");
-  std::string text = fmt::sprintf("%s %s", type_label.c_str(), title.c_str());
-  std::string comment = FormatClientComment(running, pid, client.autoStart);
-
-  std::string search_text =
-      client.id + " " + title + (is_trigger ? " trigger proc" : " receiver proc");
-
-  return PaletteItem{
-      .category = PaletteCategory::Process,
-      .id = client.id,
-      .title = title,
-      .text = std::move(text),
-      .comment = std::move(comment),
-      .search_text = std::move(search_text),
-      .active = running,
-      .provider_id = {},
-      .model_id = {},
-      .scene_id = {},
-      .adapter_id = {},
-      .is_command_entry = false,
-      .command_token = {},
-  };
-}
-
 } // namespace
 
-void VinputEngine::registerModelCommand() {
-  palette_registry_.registerCommand(PaletteCommand{
-      .id = "model",
-      .name = "model",
-      .alias = "m",
-      .title = _("Cmd-Model"),
-      .comment = _("Cmd-Model"),
-      .description = _("Switch command model"),
-      .category = PaletteCategory::CommandModel,
-      .getItems =
-          [](VinputEngine* /*engine*/) {
-            std::vector<PaletteItem> items;
-            const auto config = LoadCoreConfig();
-            const auto active_models = vinput::llm::LoadActiveModels(config);
-            for (const auto& m : active_models) {
-              std::string comment = m.active_for_command ? _("Cmd-Model *") : _("Cmd-Model");
-              std::string display = m.provider_id + " / " + m.model;
-              items.push_back(PaletteItem{
-                  .category = PaletteCategory::CommandModel,
-                  .id = m.full_id,
-                  .title = display,
-                  .text = std::move(display),
-                  .comment = std::move(comment),
-                  .search_text = m.full_id + " " + m.provider_id + " " + m.model + " model cmd",
-                  .active = m.active_for_command,
-                  .provider_id = m.provider_id,
-                  .model_id = m.model,
-                  .scene_id = {},
-                  .adapter_id = {},
-                  .is_command_entry = false,
-                  .command_token = {},
-              });
+PaletteBackendOps VinputEngine::makePaletteBackendOps() {
+  return PaletteBackendOps{
+      .reload_asr =
+          [this](std::string* err) {
+            if (queryDaemonStatus().empty()) {
+              return true;
             }
-            return items;
+            return callReloadAsrBackend(err);
           },
-      .onSelect =
-          [this](VinputEngine* /*engine*/, const PaletteItem& item, fcitx::InputContext* /*ic*/) {
-            auto core_config = LoadCoreConfig();
-            std::string error;
-            if (!vinput::llm::SetActiveCommandModel(&core_config, item.provider_id, item.model_id,
-                                                    &error)) {
-              notifyError(error.empty() ? _("Failed to set command model.") : error);
-              return;
-            }
-            notifyInfo(fmt::sprintf(_("Command model set to '%s / %s'."), item.provider_id.c_str(),
-                                    item.model_id.c_str()));
+      .start_client = [this](const std::string& id,
+                             std::string* err) { return callStartClient(id, err); },
+      .stop_client = [this](const std::string& id,
+                            std::string* err) { return callStopClient(id, err); },
+      .get_client_statuses =
+          [this](std::vector<vinput::dbus::ClientStatus>* out) {
+            return callGetClientStatuses(out);
           },
-  });
-}
-
-void VinputEngine::handleAsrSelection(const PaletteItem& item) {
-  auto core_config = LoadCoreConfig();
-  const std::string display_title = PaletteItemNotificationTitle(item);
-#if !VINPUT_ENABLE_LOCAL_ASR
-  const auto* target_provider = CoreConfigView(core_config).AsrProvider(item.provider_id);
-  if (target_provider && std::holds_alternative<LocalAsrProvider>(*target_provider)) {
-    const std::string provider_title = (item.model_id.empty() && !item.title.empty())
-                                           ? item.title
-                                           : vinput::registry::LoadCachedTitle(item.provider_id);
-    notifyError(fmt::sprintf(_("ASR provider '%s' is a local provider, which is not "
-                               "supported in this Lite build."),
-                             provider_title.c_str()));
-    return;
-  }
-#endif
-  core_config.asr.activeProvider = item.provider_id;
-  if (!item.model_id.empty()) {
-    std::string error;
-    if (!SetPreferredLocalModel(&core_config, item.model_id, &error)) {
-      notifyError(error);
-      return;
-    }
-  }
-  if (!SaveCoreConfig(core_config)) {
-    notifyError(_("Failed to save ASR config."));
-    return;
-  }
-  if (!queryDaemonStatus().empty()) {
-    std::string reload_error;
-    if (!callReloadAsrBackend(&reload_error)) {
-      notifyError(reload_error.empty() ? _("Failed to reload ASR backend.") : reload_error);
-      return;
-    }
-  }
-  notifyInfo(fmt::sprintf(_("ASR switch requested for '%s'."), display_title.c_str()));
-}
-
-void VinputEngine::registerAsrCommand() {
-  palette_registry_.registerCommand(PaletteCommand{
-      .id = "asr",
-      .name = "asr",
-      .alias = "a",
-      .title = _("ASR"),
-      .comment = _("ASR"),
-      .description = _("Switch ASR provider or model"),
-      .category = PaletteCategory::Asr,
-      .getItems = [](VinputEngine* /*engine*/) { return LoadAsrItems(); },
-      .onSelect = [this](VinputEngine* /*engine*/, const PaletteItem& item,
-                         fcitx::InputContext* /*ic*/) { handleAsrSelection(item); },
-  });
-}
-
-void VinputEngine::registerSceneCommand() {
-  palette_registry_.registerCommand(PaletteCommand{
-      .id = "scene",
-      .name = "scene",
-      .alias = "s",
-      .title = _("Scene"),
-      .comment = _("Scene"),
-      .description = _("Switch dictation scene"),
-      .category = PaletteCategory::Scene,
-      .getItems =
-          [](VinputEngine* /*engine*/) {
-            std::vector<PaletteItem> items;
-            const auto config = LoadCoreConfig();
-            for (const auto& scene : config.scenes.definitions) {
-              const bool is_active = (scene.id == config.scenes.activeScene);
-              const std::string label = vinput::scene::DisplayLabel(scene);
-              std::string comment = is_active ? _("Scene *") : _("Scene");
-              items.push_back(PaletteItem{
-                  .category = PaletteCategory::Scene,
-                  .id = scene.id,
-                  .title = label,
-                  .text = label,
-                  .comment = std::move(comment),
-                  .search_text = scene.id + " " + label + " scene",
-                  .active = is_active,
-                  .provider_id = {},
-                  .model_id = {},
-                  .scene_id = scene.id,
-                  .adapter_id = {},
-                  .is_command_entry = false,
-                  .command_token = {},
-              });
-            }
-            return items;
-          },
-      .onSelect =
-          [this](VinputEngine* /*engine*/, const PaletteItem& item, fcitx::InputContext* /*ic*/) {
-            auto core_config = LoadCoreConfig();
-            core_config.scenes.activeScene = item.scene_id;
-            if (!SaveCoreConfig(core_config)) {
-              notifyError(_("Failed to save scene config."));
-              return;
-            }
-            active_scene_id_ = item.scene_id;
-            notifyInfo(fmt::sprintf(_("Scene switched to '%s'."),
-                                    PaletteItemNotificationTitle(item).c_str()));
-          },
-  });
-}
-
-bool VinputEngine::isClientActive(const PaletteItem& item) const {
-  std::vector<vinput::dbus::ClientStatus> statuses;
-  if (callGetClientStatuses(&statuses)) {
-    const auto it = std::ranges::find_if(statuses, [&](const auto& s) { return s.id == item.id; });
-    if (it != statuses.end()) {
-      return it->running;
-    }
-  }
-  return vinput::client::IsRunning(item.id);
-}
-
-void VinputEngine::handleClientToggle(const PaletteItem& item) {
-  const bool is_running = isClientActive(item);
-  const std::string display_title = PaletteItemNotificationTitle(item);
-  std::string error;
-  if (is_running) {
-    if (!callStopClient(item.id, &error)) {
-      notifyError(error.empty() ? _("Failed to stop client.") : error);
-      return;
-    }
-    notifyInfo(fmt::sprintf(_("Client '%s' stopped."), display_title.c_str()));
-    return;
-  }
-
-  if (!callStartClient(item.id, &error)) {
-    notifyError(error.empty() ? _("Failed to start client.") : error);
-    return;
-  }
-  notifyInfo(fmt::sprintf(_("Client '%s' started."), display_title.c_str()));
-}
-
-void VinputEngine::registerProcessCommand() {
-  palette_registry_.registerCommand(PaletteCommand{
-      .id = "proc",
-      .name = "proc",
-      .alias = "p",
-      .title = _("Process"),
-      .comment = _("Process"),
-      .description = _("Manage client processes"),
-      .category = PaletteCategory::Process,
-      .getItems =
-          [this](VinputEngine* /*engine*/) {
-            std::vector<PaletteItem> items;
-            const auto config = LoadCoreConfig();
-            items.reserve(config.triggers.size() + config.receivers.size());
-
-            const auto i18n_map = vinput::registry::LoadMergedCachedI18nMap(
-                vinput::registry::DetectPreferredLocale(), nullptr);
-
-            std::unordered_map<std::string, vinput::dbus::ClientStatus> status_map;
-            std::vector<vinput::dbus::ClientStatus> statuses;
-            if (callGetClientStatuses(&statuses)) {
-              for (auto& s : statuses) {
-                status_map.emplace(s.id, std::move(s));
-              }
-            }
-
-            const auto build_item = [&](const ClientSpec& client, bool is_trigger) {
-              bool running = false;
-              pid_t pid = -1;
-              if (const auto it = status_map.find(client.id); it != status_map.end()) {
-                running = it->second.running;
-                pid = static_cast<pid_t>(it->second.pid);
-              } else {
-                pid = vinput::client::GetPid(client.id);
-                running = (pid > 0);
-              }
-              return BuildClientPaletteItem(client, is_trigger, running, pid, i18n_map);
-            };
-
-            for (const auto& client : config.triggers) {
-              items.push_back(build_item(client, true));
-            }
-            for (const auto& client : config.receivers) {
-              items.push_back(build_item(client, false));
-            }
-            return items;
-          },
-      .onSelect = [this](VinputEngine* /*engine*/, const PaletteItem& item,
-                         fcitx::InputContext* /*ic*/) { handleClientToggle(item); },
-  });
-}
-
-void VinputEngine::initializePaletteRegistry() {
-  palette_registry_.clear();
-  registerModelCommand();
-  registerAsrCommand();
-  registerSceneCommand();
-  registerProcessCommand();
+  };
 }
 
 bool VinputEngine::callStartClient(const std::string& client_id, std::string* error) {
@@ -879,38 +395,9 @@ bool VinputEngine::callGetClientStatuses(std::vector<vinput::dbus::ClientStatus>
 }
 
 void VinputEngine::reloadPaletteItems() {
-  palette_items_.clear();
-
-  for (const auto& cmd : palette_registry_.commands()) {
-    std::string text = "/" + cmd.name;
-    if (!cmd.alias.empty()) {
-      text += " (/" + cmd.alias + ")";
-    }
-    std::string search_text = cmd.name + " " + cmd.alias + " " + cmd.description;
-    palette_items_.push_back(PaletteItem{
-        .category = cmd.category,
-        .id = "cmd:" + cmd.id,
-        .title = cmd.title,
-        .text = std::move(text),
-        .comment = cmd.description,
-        .search_text = std::move(search_text),
-        .active = false,
-        .provider_id = {},
-        .model_id = {},
-        .scene_id = {},
-        .adapter_id = {},
-        .is_command_entry = true,
-        .command_token = cmd.alias.empty() ? cmd.name : cmd.alias,
-    });
-  }
-
-  for (const auto& cmd : palette_registry_.commands()) {
-    if (cmd.getItems) {
-      auto items = cmd.getItems(this);
-      palette_items_.insert(palette_items_.end(), std::make_move_iterator(items.begin()),
-                            std::make_move_iterator(items.end()));
-    }
-  }
+  std::vector<vinput::dbus::ClientStatus> statuses;
+  const bool has_statuses = callGetClientStatuses(&statuses);
+  palette_session_.Reload(has_statuses ? &statuses : nullptr);
 }
 
 void VinputEngine::showPaletteMenu(fcitx::InputContext* ic, const std::string& initial_query) {
@@ -918,10 +405,10 @@ void VinputEngine::showPaletteMenu(fcitx::InputContext* ic, const std::string& i
     return;
   }
 
+  palette_session_.SetQuery(initial_query);
   reloadPaletteItems();
   palette_menu_ic_ = ic;
   palette_menu_visible_ = true;
-  palette_query_ = initial_query;
   rebuildPaletteMenu(ic);
 }
 
@@ -930,24 +417,18 @@ void VinputEngine::rebuildPaletteMenu(fcitx::InputContext* ic) {
     return;
   }
 
-  const ParsedPaletteQuery parsed = ParsePaletteQuery(palette_query_, palette_registry_);
-  palette_filtered_indices_.clear();
-
-  for (std::size_t i = 0; i < palette_items_.size(); ++i) {
-    if (IsPaletteItemVisible(palette_items_[i], parsed, palette_query_)) {
-      palette_filtered_indices_.push_back(i);
-    }
-  }
-
   auto candidate_list = MakeVerticalDigitCandidateList(instance_->globalConfig().defaultPageSize());
 
-  for (const std::size_t idx : palette_filtered_indices_) {
-    const auto& item = palette_items_[idx];
-    candidate_list->append<PaletteCandidateWord>(this, idx, item.text, item.comment);
+  const std::size_t count = palette_session_.VisibleCount();
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto* item = palette_session_.VisibleItem(i);
+    if (item != nullptr) {
+      candidate_list->append<PaletteCandidateWord>(this, i, item->text, item->comment);
+    }
   }
   SelectFirstCandidate(candidate_list.get());
 
-  SetMenuTitle(ic, PaletteMenuTitle(parsed), candidate_list.get());
+  SetMenuTitle(ic, palette_session_.MenuTitle(), candidate_list.get());
   ic->inputPanel().setCandidateList(std::move(candidate_list));
   ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
 }
@@ -955,8 +436,7 @@ void VinputEngine::rebuildPaletteMenu(fcitx::InputContext* ic) {
 void VinputEngine::resetPaletteMenuState() {
   palette_menu_ic_ = nullptr;
   palette_menu_visible_ = false;
-  palette_query_.clear();
-  palette_filtered_indices_.clear();
+  palette_session_.Clear();
 }
 
 void VinputEngine::hidePaletteMenu() {
@@ -1004,7 +484,9 @@ bool VinputEngine::handlePaletteMenuKeyEvent(fcitx::KeyEvent& keyEvent) {
     return true;
   }
 
-  if (HandlePaletteQueryEditing(keyEvent.key(), printable, &palette_query_)) {
+  std::string next_query = palette_session_.Query();
+  if (HandlePaletteQueryEditing(keyEvent.key(), printable, &next_query)) {
+    palette_session_.SetQuery(std::move(next_query));
     rebuildPaletteMenu(palette_menu_ic_);
     keyEvent.filterAndAccept();
     return true;
@@ -1017,8 +499,8 @@ bool VinputEngine::handlePaletteMenuKeyEvent(fcitx::KeyEvent& keyEvent) {
   }
 
   if (IsPagePrevKey(keyEvent.key()) || IsPageNextKey(keyEvent.key())) {
-    const ParsedPaletteQuery parsed = ParsePaletteQuery(palette_query_, palette_registry_);
-    ChangeCandidatePage(palette_menu_ic_, PaletteMenuTitle(parsed), IsPageNextKey(keyEvent.key()));
+    ChangeCandidatePage(palette_menu_ic_, palette_session_.MenuTitle(),
+                        IsPageNextKey(keyEvent.key()));
     keyEvent.filterAndAccept();
     return true;
   }
@@ -1034,16 +516,15 @@ bool VinputEngine::handlePaletteMenuKeyEvent(fcitx::KeyEvent& keyEvent) {
 }
 
 void VinputEngine::selectPaletteItem(std::size_t index, fcitx::InputContext* ic) {
-  if (index >= palette_items_.size()) {
+  if (index >= palette_session_.VisibleCount()) {
     hidePaletteMenu();
     return;
   }
 
-  const auto item = palette_items_[index];
-
-  if (item.is_command_entry) {
-    palette_query_ = "/" + item.command_token + " ";
-    if (item.category == PaletteCategory::Process) {
+  const auto outcome = palette_session_.ExecuteVisible(index, makePaletteBackendOps());
+  if (const auto* cont = std::get_if<PaletteContinueQuery>(&outcome)) {
+    palette_session_.SetQuery(cont->next_query);
+    if (cont->next_query == "/proc ") {
       reloadPaletteItems();
     }
     rebuildPaletteMenu(palette_menu_ic_ != nullptr ? palette_menu_ic_ : ic);
@@ -1051,10 +532,18 @@ void VinputEngine::selectPaletteItem(std::size_t index, fcitx::InputContext* ic)
   }
 
   hidePaletteMenu();
-
-  const auto* cmd = palette_registry_.findByCategory(item.category);
-  if (cmd != nullptr && cmd->onSelect) {
-    cmd->onSelect(this, item, ic);
+  if (const auto* done = std::get_if<PaletteDone>(&outcome)) {
+    if (!done->updated_scene.empty()) {
+      active_scene_id_ = done->updated_scene;
+    }
+    if (!done->message.empty()) {
+      notifyInfo(done->message);
+    }
+    return;
+  }
+  if (const auto* err = std::get_if<PaletteError>(&outcome);
+      err != nullptr && !err->message.empty()) {
+    notifyError(err->message);
   }
 }
 

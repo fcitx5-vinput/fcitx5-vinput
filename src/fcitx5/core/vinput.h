@@ -28,12 +28,12 @@
 
 #include "common/asr/recognition_result.h"
 #include "common/dbus/dbus_interface.h"
+#include "common/frontend/palette_session.h"
 #include "common/frontend/tap_hold.h"
 #include "common/scene/postprocess_scene.h"
 
 #include "config/vinput_config.h"
 #include "dbus/status_poll_gate.h"
-#include "menu/palette_command.h"
 
 namespace vinput::addon {
 class AsyncContextWriter;
@@ -100,13 +100,7 @@ public:
 private:
   void applySettings();
   void reloadSceneConfig();
-  void initializePaletteRegistry();
-  void registerModelCommand();
-  void registerAsrCommand();
-  void registerSceneCommand();
-  void registerProcessCommand();
-  void handleAsrSelection(const PaletteItem& item);
-  void handleClientToggle(const PaletteItem& item);
+  [[nodiscard]] vinput::frontend::PaletteBackendOps makePaletteBackendOps();
   void showPaletteMenu(fcitx::InputContext* ic, const std::string& initial_query = {});
   void hidePaletteMenu();
   void resetPaletteMenuState();
@@ -140,7 +134,6 @@ private:
   bool callStartClient(const std::string& client_id, std::string* error = nullptr);
   bool callStopClient(const std::string& client_id, std::string* error = nullptr);
   bool callGetClientStatuses(std::vector<vinput::dbus::ClientStatus>* statuses) const;
-  bool isClientActive(const PaletteItem& item) const;
   bool callSyncRpc(const char* member, const std::string& fallback_error, std::string* error,
                    const std::string* arg = nullptr);
   void onRecognitionResult(fcitx::dbus::Message& msg);
@@ -276,10 +269,7 @@ private:
   bool result_menu_visible_ = false;
   std::string active_scene_id_;
   vinput::scene::Config scene_config_;
-  PaletteCommandRegistry palette_registry_;
-  std::vector<PaletteItem> palette_items_;
-  std::vector<std::size_t> palette_filtered_indices_;
-  std::string palette_query_;
+  vinput::frontend::PaletteSession palette_session_;
   std::optional<std::string> pending_suppressed_commit_text_;
   std::string command_selected_text_;
   std::string context_buffer_text_;

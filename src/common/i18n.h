@@ -9,3 +9,6 @@ void Init();
 #ifndef _
 #define _(String) gettext(String)
 #endif
+#ifndef N_
+#define N_(String) (String)
+#endif

@@ -310,7 +310,6 @@ void VinputEngine::connectDBus() {
 VinputEngine::VinputEngine(fcitx::Instance* instance) : instance_(instance) {
   vinput::i18n::Init();
   ensureDaemonServiceInstalled();
-  initializePaletteRegistry();
   VinputEngine::reloadConfig();
   event_dispatcher_.attach(&instance_->eventLoop());
 

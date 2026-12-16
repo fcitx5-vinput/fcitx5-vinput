@@ -81,6 +81,7 @@ private:
   std::string query_;
 };
 
+[[nodiscard]] std::string PaletteItemDisplayTitle(const PaletteItem& item);
 void AppendCodepointUtf8(std::uint32_t cp, std::string* out);
 
 } // namespace vinput::frontend

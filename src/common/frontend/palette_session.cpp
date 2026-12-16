@@ -45,23 +45,23 @@ constexpr CommandMeta kCommands[] = {
     {.name = "model",
      .alias = "m",
      .target = PaletteKind::CommandModel,
-     .title_msgid = "Cmd-Model",
-     .desc_msgid = "Switch command model"},
+     .title_msgid = N_("Cmd-Model"),
+     .desc_msgid = N_("Switch command model")},
     {.name = "asr",
      .alias = "a",
      .target = PaletteKind::Asr,
-     .title_msgid = "ASR",
-     .desc_msgid = "Switch ASR provider or model"},
+     .title_msgid = N_("ASR"),
+     .desc_msgid = N_("Switch ASR provider or model")},
     {.name = "scene",
      .alias = "s",
      .target = PaletteKind::Scene,
-     .title_msgid = "Scene",
-     .desc_msgid = "Switch dictation scene"},
+     .title_msgid = N_("Scene"),
+     .desc_msgid = N_("Switch dictation scene")},
     {.name = "proc",
      .alias = "p",
      .target = PaletteKind::Process,
-     .title_msgid = "Process",
-     .desc_msgid = "Manage client processes"},
+     .title_msgid = N_("Process"),
+     .desc_msgid = N_("Manage client processes")},
 };
 
 struct ParsedQuery {
@@ -69,16 +69,6 @@ struct ParsedQuery {
   std::string terms;
   bool slash_mode = false;
 };
-
-std::string DisplayTitle(const PaletteItem& item) {
-  if (!item.title.empty()) {
-    return item.title;
-  }
-  if (!item.text.empty()) {
-    return item.text;
-  }
-  return item.id;
-}
 
 std::string LowerAscii(std::string text) {
   std::ranges::transform(text, text.begin(),
@@ -315,7 +305,7 @@ void AppendClientGroup(const std::vector<ClientSpec>& clients, bool is_trigger,
 
 PaletteActionOutcome ExecuteAsr(const PaletteItem& item, const PaletteBackendOps& ops) {
   auto config = LoadCoreConfig();
-  const std::string display_title = DisplayTitle(item);
+  const std::string display_title = PaletteItemDisplayTitle(item);
 #if !VINPUT_ENABLE_LOCAL_ASR
   const auto* prov = CoreConfigView(config).AsrProvider(item.provider_id);
   if (prov != nullptr && std::holds_alternative<LocalAsrProvider>(*prov)) {
@@ -359,7 +349,7 @@ PaletteActionOutcome ExecuteProcess(const PaletteItem& item, const PaletteBacken
       running = it->running;
     }
   }
-  const std::string display_title = DisplayTitle(item);
+  const std::string display_title = PaletteItemDisplayTitle(item);
   std::string err;
   if (running) {
     if (!ops.stop_client || !ops.stop_client(item.id, &err)) {
@@ -487,7 +477,8 @@ PaletteActionOutcome PaletteSession::ExecuteVisible(std::size_t visible_index,
       return PaletteError{.message = _("Failed to save scene config.")};
     }
     return PaletteDone{
-        .message = fmt::sprintf(_("Scene switched to '%s'."), DisplayTitle(*item).c_str()),
+        .message =
+            fmt::sprintf(_("Scene switched to '%s'."), PaletteItemDisplayTitle(*item).c_str()),
         .updated_scene = item->id,
     };
   }
@@ -507,6 +498,16 @@ PaletteActionOutcome PaletteSession::ExecuteVisible(std::size_t visible_index,
     return ExecuteProcess(*item, ops);
   }
   return PaletteDone{.message = {}, .updated_scene = {}};
+}
+
+std::string PaletteItemDisplayTitle(const PaletteItem& item) {
+  if (!item.title.empty()) {
+    return item.title;
+  }
+  if (!item.text.empty()) {
+    return item.text;
+  }
+  return item.id;
 }
 
 void AppendCodepointUtf8(std::uint32_t cp, std::string* out) {
