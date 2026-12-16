@@ -1,0 +1,340 @@
+#include "ibus/config/ibus_config.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <glib.h>
+#include <ibus.h>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+#include "common/frontend/tap_hold.h"
+#include "common/utils/path_utils.h"
+
+namespace vinput::ibus {
+
+namespace {
+
+using vinput::frontend::TriggerMode;
+
+constexpr const char* kConfigGroup = "Vinput";
+constexpr int kDefaultMaxStreamingWidth = 60;
+constexpr int kMaxStreamingWidthLimit = 500;
+constexpr guint kRelevantModMask =
+    IBUS_CONTROL_MASK | IBUS_MOD1_MASK | IBUS_SHIFT_MASK | IBUS_SUPER_MASK;
+
+constexpr const char* kDefaultConfigText =
+    "# Vinput IBus configuration (Fcitx-style INI format)\n"
+    "# TriggerMode: Tap | Hold | Both\n"
+    "# Keys: space-separated X11/IBus key names (optional modifiers: Ctrl+, Alt+, Shift+, Super+)\n"
+    "[Vinput]\n"
+    "TriggerMode=Both\n"
+    "TriggerKey=Alt_R\n"
+    "CommandKey=Control_R\n"
+    "MenuKey=Shift_R\n"
+    "PagePrevKey=Page_Up KP_Page_Up\n"
+    "PageNextKey=Page_Down KP_Page_Down\n"
+    "MaxStreamingDisplayWidth=60\n";
+
+std::string UpperAscii(std::string_view text) {
+  std::string out(text);
+  std::ranges::transform(out, out.begin(),
+                         [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+  return out;
+}
+
+std::string_view TrimAscii(std::string_view text) {
+  while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())) != 0) {
+    text.remove_prefix(1);
+  }
+  while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())) != 0) {
+    text.remove_suffix(1);
+  }
+  return text;
+}
+
+guint ModifierMaskForKeyval(guint keyval) noexcept {
+  switch (keyval) {
+  case IBUS_KEY_Control_L:
+  case IBUS_KEY_Control_R:
+    return IBUS_CONTROL_MASK;
+  case IBUS_KEY_Alt_L:
+  case IBUS_KEY_Alt_R:
+  case IBUS_KEY_Meta_L:
+  case IBUS_KEY_Meta_R:
+    return IBUS_MOD1_MASK;
+  case IBUS_KEY_Shift_L:
+  case IBUS_KEY_Shift_R:
+    return IBUS_SHIFT_MASK;
+  case IBUS_KEY_Super_L:
+  case IBUS_KEY_Super_R:
+    return IBUS_SUPER_MASK;
+  default:
+    return 0;
+  }
+}
+
+guint ParseModifierToken(std::string_view token) noexcept {
+  const std::string upper = UpperAscii(token);
+  if (upper == "CTRL" || upper == "CONTROL") {
+    return IBUS_CONTROL_MASK;
+  }
+  if (upper == "ALT" || upper == "MOD1") {
+    return IBUS_MOD1_MASK;
+  }
+  if (upper == "SHIFT") {
+    return IBUS_SHIFT_MASK;
+  }
+  if (upper == "SUPER" || upper == "META") {
+    return IBUS_SUPER_MASK;
+  }
+  return 0;
+}
+
+std::string NormalizeKeyAlias(std::string_view token) {
+  const std::string upper = UpperAscii(token);
+  if (upper == "RALT") {
+    return "Alt_R";
+  }
+  if (upper == "LALT") {
+    return "Alt_L";
+  }
+  if (upper == "RCTRL") {
+    return "Control_R";
+  }
+  if (upper == "LCTRL") {
+    return "Control_L";
+  }
+  if (upper == "RSHIFT") {
+    return "Shift_R";
+  }
+  if (upper == "LSHIFT") {
+    return "Shift_L";
+  }
+  if (upper == "PGUP") {
+    return "Page_Up";
+  }
+  if (upper == "PGDN") {
+    return "Page_Down";
+  }
+  if (upper == "KPPGUP") {
+    return "KP_Page_Up";
+  }
+  if (upper == "KPPGDOWN") {
+    return "KP_Page_Down";
+  }
+  return std::string(token);
+}
+
+KeySpec ParseSingleKeySpec(std::string_view token) {
+  KeySpec spec;
+  std::size_t start = 0;
+  std::string_view key_part;
+  while (start <= token.size()) {
+    const std::size_t plus = token.find('+', start);
+    const std::string_view part =
+        (plus == std::string_view::npos) ? token.substr(start) : token.substr(start, plus - start);
+    if (plus == std::string_view::npos) {
+      key_part = part;
+      break;
+    }
+    spec.modifiers |= ParseModifierToken(part);
+    start = plus + 1;
+  }
+  if (key_part.empty()) {
+    return spec;
+  }
+  const std::string normalized = NormalizeKeyAlias(key_part);
+  spec.keyval = ibus_keyval_from_name(normalized.c_str());
+  return spec;
+}
+
+std::vector<KeySpec> ParseKeyList(std::string_view value) {
+  std::vector<KeySpec> result;
+  std::istringstream iss{std::string(value)};
+  std::string token;
+  while (iss >> token) {
+    const KeySpec spec = ParseSingleKeySpec(token);
+    if (spec.keyval != IBUS_KEY_VoidSymbol && spec.keyval != 0) {
+      result.push_back(spec);
+    }
+  }
+  return result;
+}
+
+TriggerMode ParseTriggerMode(std::string_view value) {
+  const std::string upper = UpperAscii(TrimAscii(value));
+  if (upper == "TAP") {
+    return TriggerMode::Tap;
+  }
+  if (upper == "HOLD") {
+    return TriggerMode::Hold;
+  }
+  return TriggerMode::Both;
+}
+
+void ApplyIniEntry(IbusConfig* config, std::string_view key, std::string_view value) {
+  if (key == "TriggerMode") {
+    config->trigger_mode = ParseTriggerMode(value);
+    return;
+  }
+  if (key == "TriggerKey") {
+    config->trigger_keys = ParseKeyList(value);
+    return;
+  }
+  if (key == "CommandKey") {
+    config->command_keys = ParseKeyList(value);
+    return;
+  }
+  if (key == "MenuKey") {
+    config->menu_keys = ParseKeyList(value);
+    return;
+  }
+  if (key == "PagePrevKey") {
+    config->page_prev_keys = ParseKeyList(value);
+    return;
+  }
+  if (key == "PageNextKey") {
+    config->page_next_keys = ParseKeyList(value);
+    return;
+  }
+  if (key == "MaxStreamingDisplayWidth") {
+    char* end = nullptr;
+    errno = 0;
+    const std::string raw(TrimAscii(value));
+    const long parsed = std::strtol(raw.c_str(), &end, 10);
+    if (errno == 0 && end != nullptr && *end == '\0') {
+      config->max_streaming_display_width =
+          static_cast<int>(std::clamp<long>(parsed, 0, kMaxStreamingWidthLimit));
+    }
+  }
+}
+
+IbusConfig ParseIbusConfigFile(const std::filesystem::path& path) {
+  IbusConfig config = MakeDefaultIbusConfig();
+  std::ifstream input(path);
+  if (!input.is_open()) {
+    return config;
+  }
+
+  bool in_section = false;
+  std::string line;
+  while (std::getline(input, line)) {
+    const std::string_view trimmed = TrimAscii(line);
+    if (trimmed.empty() || trimmed.front() == '#' || trimmed.front() == ';') {
+      continue;
+    }
+    if (trimmed.front() == '[' && trimmed.back() == ']') {
+      const std::string_view section = TrimAscii(trimmed.substr(1, trimmed.size() - 2));
+      in_section = (section == kConfigGroup);
+      continue;
+    }
+    if (!in_section) {
+      continue;
+    }
+    const std::size_t eq = trimmed.find('=');
+    if (eq == std::string_view::npos) {
+      continue;
+    }
+    const std::string_view key = TrimAscii(trimmed.substr(0, eq));
+    const std::string_view val = TrimAscii(trimmed.substr(eq + 1));
+    ApplyIniEntry(&config, key, val);
+  }
+  return config;
+}
+
+bool MatchesSingleKey(guint keyval, guint state, const KeySpec& spec, bool is_release) noexcept {
+  if (spec.keyval == IBUS_KEY_VoidSymbol || spec.keyval == 0 || keyval != spec.keyval) {
+    return false;
+  }
+  guint clean_state = state & kRelevantModMask;
+  if (is_release && IsModifierKeyval(keyval)) {
+    clean_state &= ~ModifierMaskForKeyval(keyval);
+  }
+  return clean_state == (spec.modifiers & kRelevantModMask);
+}
+
+} // namespace
+
+std::filesystem::path IbusConfigPath() {
+  return vinput::path::VinputConfigDir() / "ibus.conf";
+}
+
+IbusConfig MakeDefaultIbusConfig() {
+  IbusConfig config;
+  config.trigger_mode = TriggerMode::Both;
+  config.trigger_keys = {KeySpec{.keyval = IBUS_KEY_Alt_R, .modifiers = 0}};
+  config.command_keys = {KeySpec{.keyval = IBUS_KEY_Control_R, .modifiers = 0}};
+  config.menu_keys = {KeySpec{.keyval = IBUS_KEY_Shift_R, .modifiers = 0}};
+  config.page_prev_keys = {
+      KeySpec{.keyval = IBUS_KEY_Page_Up, .modifiers = 0},
+      KeySpec{.keyval = IBUS_KEY_KP_Page_Up, .modifiers = 0},
+  };
+  config.page_next_keys = {
+      KeySpec{.keyval = IBUS_KEY_Page_Down, .modifiers = 0},
+      KeySpec{.keyval = IBUS_KEY_KP_Page_Down, .modifiers = 0},
+  };
+  config.max_streaming_display_width = kDefaultMaxStreamingWidth;
+  return config;
+}
+
+void EnsureDefaultIbusConfigFile() {
+  const std::filesystem::path path = IbusConfigPath();
+  std::error_code ec;
+  if (std::filesystem::exists(path, ec)) {
+    return;
+  }
+  std::filesystem::create_directories(path.parent_path(), ec);
+  if (ec) {
+    return;
+  }
+  std::ofstream out(path, std::ios::out | std::ios::trunc);
+  if (out.is_open()) {
+    out << kDefaultConfigText;
+  }
+}
+
+void ReloadIbusConfigIfChanged(IbusConfig* config, std::filesystem::file_time_type* last_mtime,
+                               bool* has_loaded) {
+  if (config == nullptr || last_mtime == nullptr || has_loaded == nullptr) {
+    return;
+  }
+  const std::filesystem::path path = IbusConfigPath();
+  std::error_code ec;
+  const auto mtime = std::filesystem::last_write_time(path, ec);
+  if (ec) {
+    if (!*has_loaded) {
+      *config = MakeDefaultIbusConfig();
+      *has_loaded = true;
+    }
+    return;
+  }
+  if (*has_loaded && mtime == *last_mtime) {
+    return;
+  }
+  *config = ParseIbusConfigFile(path);
+  *last_mtime = mtime;
+  *has_loaded = true;
+}
+
+bool IsModifierKeyval(guint keyval) noexcept {
+  return ModifierMaskForKeyval(keyval) != 0;
+}
+
+bool IsPureModifierPress(guint keyval, guint state) noexcept {
+  return IsModifierKeyval(keyval) && (state & kRelevantModMask) == 0;
+}
+
+bool MatchesHotkey(guint keyval, guint state, const std::vector<KeySpec>& keys,
+                   bool is_release) noexcept {
+  return std::ranges::any_of(
+      keys, [&](const KeySpec& spec) { return MatchesSingleKey(keyval, state, spec, is_release); });
+}
+
+} // namespace vinput::ibus
